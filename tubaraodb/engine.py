@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import os
 import re
+from functools import lru_cache
 import struct
 import threading
 import time
@@ -149,6 +150,7 @@ CONVERSORES = {
 }
 
 
+@lru_cache(maxsize=256)
 def _padrao_like(padrao: str) -> "re.Pattern":
     partes = []
     for caractere in padrao:
@@ -1668,10 +1670,11 @@ class Database:
                     continue
                 saida.append(nova)
         else:
+            rotulos_itens = [self._rotulo_item(item) for item in itens]
             for indice, linha in enumerate(linhas):
                 nova = {}
-                for item in itens:
-                    rotulo = self._rotulo_item(item)
+                for posicao, item in enumerate(itens):
+                    rotulo = rotulos_itens[posicao]
                     if item.get("tipo") == "janela":
                         nova[rotulo] = valores_janela[id(item)][indice]
                     elif item.get("tipo") == "coluna":

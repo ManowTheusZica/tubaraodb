@@ -154,6 +154,9 @@ class Tabela:
         self.meta = meta
         self.codificador = codificador if codificador is not None else CodificadorJSON()
         self.paginas_sujas: Dict[int, bytearray] = {}
+        # cache de linha decodificada: evita decodificar de novo o mesmo rid
+        self._cache_linhas: Dict[int, Dict] = {}
+        self._cache_max = 4096
 
     # ------------------------------------------------------------------ ajuda
 
@@ -253,6 +256,7 @@ class Tabela:
         return nova.page_id, slot
 
     def inserir(self, linha: Dict) -> int:
+        self._cache_linhas.clear()
         # o rid e' a posicao fisica, entao o valor gravado no cabecalho da linha
         # e' so' informativo: quem manda e' (page_id, slot) de onde ela foi lida
         blob = self.codificador.codificar(dict(linha), 0)
@@ -276,6 +280,11 @@ class Tabela:
         return pagina, slot
 
     def ler_rid(self, rid: int) -> Optional[Dict]:
+        em_cache = self._cache_linhas.get(rid)
+        if em_cache is not None:
+            linha = dict(em_cache)
+            linha["_rid"] = rid
+            return linha
         achado = self.localizar(rid)
         if achado is None:
             return None
@@ -284,10 +293,13 @@ class Tabela:
             linha = self.codificador.decodificar(pagina.ler(slot))
         except (LinhaInvalida, ValueError, UnicodeDecodeError):
             return None
+        if len(self._cache_linhas) < self._cache_max:
+            self._cache_linhas[rid] = dict(linha)
         linha["_rid"] = rid
         return linha
 
     def atualizar(self, rid: int, linha: Dict) -> bool:
+        self._cache_linhas.pop(rid, None)
         achado = self.localizar(rid)
         if achado is None:
             return False
@@ -308,6 +320,7 @@ class Tabela:
         return True
 
     def remover(self, rid: int) -> bool:
+        self._cache_linhas.pop(rid, None)
         achado = self.localizar(rid)
         if achado is None:
             return False

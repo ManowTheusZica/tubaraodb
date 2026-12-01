@@ -1112,27 +1112,27 @@ ORDER BY total DESC;</textarea>
               <tbody>
                 <tr>
                   <td>busca por chave (p50)</td>
-                  <td class="num perde">0,17 ms</td>
+                  <td class="num perde">0,08 ms</td>
                   <td class="num vence">0,01 ms</td>
-                  <td class="razao">17×</td>
+                  <td class="razao">8×</td>
                 </tr>
                 <tr>
                   <td>faixa de 50 linhas</td>
-                  <td class="num perde">1,01 ms</td>
-                  <td class="num vence">0,10 ms</td>
-                  <td class="razao">10×</td>
+                  <td class="num perde">1,00 ms</td>
+                  <td class="num vence">0,11 ms</td>
+                  <td class="razao">9×</td>
                 </tr>
                 <tr>
                   <td>update em 100 linhas</td>
-                  <td class="num perde">129 ms</td>
-                  <td class="num vence">0,66 ms</td>
-                  <td class="razao">195×</td>
+                  <td class="num perde">133 ms</td>
+                  <td class="num vence">1,18 ms</td>
+                  <td class="razao">113×</td>
                 </tr>
                 <tr>
                   <td>inserção por segundo</td>
-                  <td class="num perde">259/s</td>
-                  <td class="num vence">1.100/s</td>
-                  <td class="razao">4,2×</td>
+                  <td class="num perde">216/s</td>
+                  <td class="num vence">1.179/s</td>
+                  <td class="razao">5,5×</td>
                 </tr>
               </tbody>
             </table>
@@ -1146,12 +1146,12 @@ ORDER BY total DESC;</textarea>
           <p style="font-size:12.9px;color:var(--medio);margin:0 0 12px">
             O SQLite ganha em throughput bruto — são anos de otimização em C contra algumas semanas de Python.
             O número que importa aqui é outro: a busca por chave <b>não degrada</b> com o tamanho da tabela,
-            porque o B+tree faz o trabalho. 0,17&nbsp;ms com 2.000 linhas e 0,18&nbsp;ms com 5.000.
-            A inserção caiu de 328 para 259 linhas/s porque agora cada escrita mantém <b>todos</b> os índices.
+            porque o B+tree faz o trabalho. 0,08&nbsp;ms com 2.000 linhas e 0,09&nbsp;ms com 5.000.
+            A inserção caiu de 328 para 216 linhas/s porque agora cada escrita mantém <b>todos</b> os índices.
           </p>
           <pre class="codigo"><span class="cm"># saída do bench, 2000 linhas</span>
-<span class="dim">tubarao</span>  insercao 259/s   ponto p50 0,17 ms   faixa 1,01 ms
-<span class="dim">sqlite</span>   insercao 1100/s  ponto p50 0,01 ms   faixa 0,10 ms
+<span class="dim">tubarao</span>  insercao 216/s   ponto p50 0,08 ms   faixa 1,00 ms
+<span class="dim">sqlite</span>   insercao 1179/s  ponto p50 0,01 ms   faixa 0,11 ms
 <span class="cm"># cobertura: 87% · testes: 193 · runtime deps: 0</span></pre>
           <div class="nota">
             Varredura sem índice custa ~4&nbsp;µs por linha, o preço de decodificar Python puro.
@@ -1174,22 +1174,18 @@ ORDER BY total DESC;</textarea>
             </thead>
             <tbody>
               <tr>
-                <td>LIKE '%termo%' — poucos resultados</td>
-                <td class="num vence">0,05 ms</td>
-                <td class="num perde">1,08 ms</td>
-                <td class="razao">19×</td>
+                <td>LIKE '%termo%' — 40 linhas de resultado</td>
+                <td class="num vence">0,28 ms</td>
+                <td class="num perde">0,90 ms</td>
+                <td class="razao">3,2×</td>
               </tr>
               <tr>
                 <td>LIKE '%termo%' — nenhum resultado</td>
-                <td class="num vence">0,04 ms</td>
-                <td class="num perde">1,08 ms</td>
-                <td class="razao">25×</td>
+                <td class="num vence">0,05 ms</td>
+                <td class="num perde">0,90 ms</td>
+                <td class="razao">18×</td>
               </tr>
               <tr>
-                <td>LIKE '%termo%' — termo comum (40 linhas)</td>
-                <td class="num perde">1,43 ms</td>
-                <td class="num vence">0,90 ms</td>
-                <td class="razao">0,6×</td>
               </tr>
               <tr>
                 <td>LIKE '%ab%' — 2 letras (trigram não ajuda)</td>
@@ -1199,7 +1195,7 @@ ORDER BY total DESC;</textarea>
               </tr>
             </tbody>
           </table>
-          <p class="regua-nota">Reproduzível com <code>python bench/bench_trigram.py 8000</code>.
+          <p class="regua-nota">Mediana com cache quente. Reproduzível com <code>python bench/bench_trigram.py 8000</code>.
             Ganhamos quando o índice poda; perdemos quando o custo vira decodificar linha em Python.</p>
         </div>
       </div>

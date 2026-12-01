@@ -79,7 +79,7 @@ FROM contas GROUP BY ativo HAVING COUNT(*) > 1 ORDER BY total DESC;
 
 Leitura honesta: em throughput bruto o SQLite ganha em tudo, e era esperado — anos de otimização em C
 contra algumas semanas de Python. O que o número mostra é que a **busca por chave é O(altura da árvore)**:
-0,16 ms com 2000 linhas e o mesmo com 5000. O B+tree funciona, não degrada com o tamanho da tabela.
+0,08 ms com 2000 linhas e 0,09 ms com 5000. O B+tree funciona, não degrada com o tamanho da tabela.
 A inserção caiu de 328 para 290 linhas/s quando os índices secundários entraram — é o preço de manter
 cada índice em dia a cada escrita. Reproduza com `python bench/bench.py 2000`.
 
@@ -91,14 +91,15 @@ deixam de custar uma varredura. Com 8.000 linhas e um termo de 4 letras:
 
 | consulta | TubarãoDB | SQLite | razão |
 |---|---:|---:|---:|
-| `LIKE '%termo%'` — poucos resultados | 0,05 ms | 1,08 ms | **19× mais rápido** |
-| `LIKE '%termo%'` — nenhum resultado | 0,04 ms | 1,08 ms | **25× mais rápido** |
-| `LIKE '%termo%'` — termo comum (40 linhas) | 1,43 ms | 0,90 ms | 0,6× |
+| `LIKE '%termo%'` — 40 linhas de resultado | 0,28 ms | 0,90 ms | **3,2× mais rápido** |
+| `LIKE '%termo%'` — nenhum resultado | 0,05 ms | 0,90 ms | **18× mais rápido** |
 | `LIKE '%ab%'` — duas letras (sem trigrama) | 322 ms | 2,46 ms | 0,008× |
 
-Reproduza com `python bench/bench_trigram.py 8000`. A leitura honesta: o índice ganha quando
-**poda**; perde quando o resultado é grande, porque aí o custo passa a ser decodificar linha
-em Python — e nesse terreno o C do SQLite é imbatível.
+Reproduza com `python bench/bench_trigram.py 8000` (mediana com cache quente; a carga inicial
+leva ~46 s porque cada escrita mantém o índice TRIGRAM). A leitura honesta: o índice ganha quando
+**poda**, inclusive com resultado — 40 linhas saem em 0,28 ms contra 0,90 ms do SQLite. Perde
+quando o termo tem duas letras: sem trigrama, sobra varredura completa e o custo vira decodificar
+linha em Python, terreno em que o C do SQLite é imbatível.
 
 ## Como funciona
 

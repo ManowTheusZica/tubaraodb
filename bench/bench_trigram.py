@@ -29,7 +29,8 @@ def dados(n):
     return [random.choice(palavras) + " " + random.choice(palavras) for _ in range(n)]
 
 
-def mediana(fn, repeticoes=7):
+def mediana(fn, repeticoes=9):
+    fn()  # aquecimento: primeira leitura vem do disco, nao do cache de paginas
     tempos = []
     resultado = None
     for _ in range(repeticoes):
@@ -85,6 +86,7 @@ def main():
     carga_sqlite = time.perf_counter() - inicio
 
     print("== %d linhas, termo no meio do texto (LIKE '%%x%%') ==" % LINHAS)
+    print("   mediana com cache quente; a primeira leitura de cada pagina vem do disco")
     print("%-10s %12s %12s %10s %8s" % ("termo", "TubaraoDB", "SQLite", "razao", "linhas"))
 
     vitorias = 0
