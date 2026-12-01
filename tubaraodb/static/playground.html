@@ -6,6 +6,20 @@
 <title>TubarãoDB — banco relacional escrito do zero</title>
 <meta name="description" content="Banco de dados relacional escrito do zero em Python: páginas com checksum, WAL com recuperação após queda, B+tree em disco e parser SQL próprio.">
 <meta name="theme-color" content="#070b10">
+<meta name="author" content="Matheus Mendes">
+<meta name="robots" content="index, follow">
+<link rel="canonical" href="https://github.com/ManowTheusZica/tubaraodb">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="pt_BR">
+<meta property="og:site_name" content="TubarãoDB">
+<meta property="og:title" content="TubarãoDB — banco relacional escrito do zero">
+<meta property="og:description" content="Páginas de 4 KB com checksum, WAL com recuperação após queda, B+tree em disco, parser SQL próprio e console no navegador. Zero dependências.">
+<meta property="og:url" content="https://github.com/ManowTheusZica/tubaraodb">
+<meta property="og:image" content="https://github.com/ManowTheusZica/tubaraodb/raw/main/docs/hero.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="TubarãoDB — banco relacional escrito do zero">
+<meta name="twitter:description" content="Motor SQL do zero em Python: WAL, B+tree, transações, janelas, trigram. Console ao vivo no navegador.">
+<meta name="twitter:image" content="https://github.com/ManowTheusZica/tubaraodb/raw/main/docs/hero.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 34'%3E%3Crect x='1' y='1' width='32' height='32' rx='9' fill='%2334d399'/%3E%3Cpath d='M9 12h16M9 12v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V12M13 17h8M13 21h5' stroke='%2304120b' stroke-width='2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
   :root{
@@ -196,6 +210,9 @@
   }
   .rodape-editor{display:flex;gap:6px;flex-wrap:wrap;padding:10px 12px;border-top:1px solid var(--linha);
     background:rgba(255,255,255,.01)}
+  .atalhos{font-family:var(--mono);font-size:10.4px;color:var(--fraco);margin-left:auto;align-self:center;
+    opacity:.85;white-space:nowrap}
+  @media (max-width:760px){ .atalhos{display:none} }
   .chip{font-family:var(--mono);font-size:11px;color:var(--agua);background:rgba(56,189,248,.06);
     border:1px solid rgba(56,189,248,.2);border-radius:999px;padding:4px 9px;cursor:pointer;transition:.14s}
   .chip:hover{background:rgba(56,189,248,.14);border-color:rgba(56,189,248,.42)}
@@ -292,9 +309,9 @@
 
   /* numeros */
   .grafico{display:flex;flex-direction:column;gap:16px;margin-top:4px}
-  .barra-item .titulo{display:flex;justify-content:space-between;gap:10px;font-size:12.2px;color:var(--medio);
+  .medidor-item .titulo{display:flex;justify-content:space-between;gap:10px;font-size:12.2px;color:var(--medio);
     margin-bottom:8px}
-  .barra-item .titulo em{font-style:normal;font-size:10.2px;color:#54687d;letter-spacing:.07em;
+  .medidor-item .titulo em{font-style:normal;font-size:10.2px;color:#54687d;letter-spacing:.07em;
     text-transform:uppercase;white-space:nowrap}
   .linha-barra{display:grid;grid-template-columns:56px minmax(0,1fr) 74px;align-items:center;gap:9px;
     margin-bottom:5px}
@@ -302,17 +319,17 @@
   .linha-barra .rot.t{color:var(--verde)}
   .linha-barra .rot.s{color:var(--agua)}
   .linha-barra .val{font-family:var(--mono);font-size:11.4px;color:var(--texto);text-align:right}
-  .barra{height:9px;border-radius:5px;background:#0a121b;overflow:hidden;position:relative}
-  .barra i{display:block;height:100%;border-radius:5px;transition:width 1s cubic-bezier(.2,.8,.2,1);width:0}
-  .barra.tub i{background:linear-gradient(90deg,#0f9d6a,#34d399)}
-  .barra.sql i{background:linear-gradient(90deg,#1e5f8a,#38bdf8)}
+  .medidor{height:9px;border-radius:5px;background:#0a121b;overflow:hidden;position:relative}
+  .medidor i{display:block;height:100%;border-radius:5px;transition:width 1s cubic-bezier(.2,.8,.2,1);width:0}
+  .medidor.tub i{background:linear-gradient(90deg,#0f9d6a,#34d399)}
+  .medidor.sql i{background:linear-gradient(90deg,#1e5f8a,#38bdf8)}
   .legenda{display:flex;gap:14px;font-size:11px;color:var(--fraco);margin-top:10px;flex-wrap:wrap}
   .legenda span{display:flex;align-items:center;gap:6px}
   .legenda i{width:9px;height:9px;border-radius:3px;display:inline-block}
   .legenda .t{background:var(--verde)} .legenda .s{background:var(--agua)}
   @media (max-width:420px){
     .linha-barra{grid-template-columns:52px minmax(0,1fr) 66px}
-    .barra-item .titulo em{display:none}
+    .medidor-item .titulo em{display:none}
   }
 
   /* limites */
@@ -347,7 +364,45 @@
     *{animation:none!important;transition:none!important;scroll-behavior:auto!important}
     .revelar{opacity:1;transform:none}
   }
+  /* ------------------------------------------------ tabela, paleta, print */
+  .rodape-tabela{display:flex;justify-content:space-between;gap:10px;padding:7px 12px;border-top:1px solid var(--linha);
+    font-family:var(--mono);font-size:10.8px;color:var(--fraco);background:#0a121b;position:sticky;bottom:0}
+  .saida .vazio.sem-linha{color:var(--medio)}
+  td.num{text-align:right;font-variant-numeric:tabular-nums}
+  td.nulo{color:#516378;font-style:italic}
+  .paleta{position:fixed;inset:0;z-index:90;display:none;background:rgba(3,7,11,.72);backdrop-filter:blur(5px);
+    padding:12vh 16px 16px;justify-content:center;align-items:flex-start}
+  .paleta.aberta{display:flex}
+  .paleta-caixa{width:min(640px,100%);background:var(--card);border:1px solid var(--linha2);border-radius:14px;
+    box-shadow:var(--sombra);overflow:hidden}
+  .paleta-caixa input{width:100%;border:0;background:#0a121b;color:var(--texto);font:inherit;
+    padding:14px 16px;border-bottom:1px solid var(--linha);outline:none}
+  .paleta-caixa ul{list-style:none;margin:0;padding:6px;max-height:44vh;overflow:auto}
+  .paleta-caixa li{padding:9px 12px;border-radius:9px;cursor:pointer;display:flex;justify-content:space-between;
+    gap:12px;align-items:baseline}
+  .paleta-caixa li b{font-family:var(--mono);font-size:11.6px;font-weight:600;color:var(--texto);
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .paleta-caixa li span{font-size:10.4px;color:var(--fraco);white-space:nowrap}
+  .paleta-caixa li.sel, .paleta-caixa li:hover{background:#132234}
+  .paleta-pe{padding:8px 14px;border-top:1px solid var(--linha);font-size:10.6px;color:var(--fraco);
+    font-family:var(--mono);display:flex;gap:6px;align-items:center}
+  @media print{
+    header, nav, .painel-schema, .editor-area, .rodape-editor, .abas, .faixa, .pular, #progresso,
+    .paleta, .acoes-topo, .hero, .bloco, footer { display:none !important }
+    body{background:#fff;color:#111}
+    .saida{max-height:none;overflow:visible}
+    table{font-size:10.5px}
+    thead th{background:#eee;color:#111}
+    .console-grade{display:block}
+  }
 </style>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"TubarãoDB",
+ "applicationCategory":"DeveloperApplication","operatingSystem":"Linux, macOS, Windows",
+ "description":"Banco de dados relacional escrito do zero em Python: páginas com checksum, WAL com recuperação após queda, B+tree em disco, transações, índices e parser SQL próprio.",
+ "offers":{"@type":"Offer","price":"0","priceCurrency":"BRL"},
+ "author":{"@type":"Person","name":"Matheus Mendes","url":"https://github.com/ManowTheusZica"}}
+</script>
 </head>
 <body>
 <a class="pular" href="#console">Pular para o console</a>
@@ -473,8 +528,10 @@
           <div class="painel-topo">
             <h3>Editor</h3>
             <div class="painel-acoes">
+              <button id="historico-btn" title="Histórico e exemplos (Ctrl+K)">Histórico</button>
+              <button id="compartilhar" title="Copiar link com este SQL">Link</button>
               <button id="limpar">Limpar</button>
-              <button class="principal" id="executar">Executar ⏎</button>
+              <button class="principal" id="executar" aria-keyshortcuts="Control+Enter">Executar ⏎</button>
             </div>
           </div>
           <div class="editor-area">
@@ -517,6 +574,7 @@ ORDER BY total DESC;</textarea>
             <span class="chip" data-sql="SELECT cliente FROM pedidos WHERE id IN (SELECT pedido_id FROM itens WHERE valor > 100)">subquery</span>
             <span class="chip" data-sql="SELECT cliente FROM pedidos UNION ALL SELECT cliente FROM pedidos">union</span>
             <span class="chip" data-sql="DELETE FROM itens WHERE id = 3">delete</span>
+            <span class="atalhos">Ctrl+Enter roda · Ctrl+K exemplos · Ctrl+↑ histórico</span>
           </div>
           </div>
         </div>
@@ -692,25 +750,25 @@ ORDER BY total DESC;</textarea>
         <div class="bloco">
           <h3>Comparação direta</h3>
           <div class="grafico">
-            <div class="barra-item">
+            <div class="medidor-item">
               <div class="titulo"><span>busca por chave (p50)</span><em>menor é melhor</em></div>
-              <div class="linha-barra"><span class="rot t">Tubarão</span><div class="barra tub"><i data-largura="100"></i></div><span class="val">0,16 ms</span></div>
-              <div class="linha-barra"><span class="rot s">SQLite</span><div class="barra sql"><i data-largura="6"></i></div><span class="val">0,01 ms</span></div>
+              <div class="linha-barra"><span class="rot t">Tubarão</span><div class="medidor tub"><i data-largura="100"></i></div><span class="val">0,16 ms</span></div>
+              <div class="linha-barra"><span class="rot s">SQLite</span><div class="medidor sql"><i data-largura="6"></i></div><span class="val">0,01 ms</span></div>
             </div>
-            <div class="barra-item">
+            <div class="medidor-item">
               <div class="titulo"><span>faixa de 50 linhas</span><em>menor é melhor</em></div>
-              <div class="linha-barra"><span class="rot t">Tubarão</span><div class="barra tub"><i data-largura="100"></i></div><span class="val">0,94 ms</span></div>
-              <div class="linha-barra"><span class="rot s">SQLite</span><div class="barra sql"><i data-largura="10"></i></div><span class="val">0,16 ms</span></div>
+              <div class="linha-barra"><span class="rot t">Tubarão</span><div class="medidor tub"><i data-largura="100"></i></div><span class="val">0,94 ms</span></div>
+              <div class="linha-barra"><span class="rot s">SQLite</span><div class="medidor sql"><i data-largura="10"></i></div><span class="val">0,16 ms</span></div>
             </div>
-            <div class="barra-item">
+            <div class="medidor-item">
               <div class="titulo"><span>update de 100 linhas</span><em>menor é melhor</em></div>
-              <div class="linha-barra"><span class="rot t">Tubarão</span><div class="barra tub"><i data-largura="100"></i></div><span class="val">137 ms</span></div>
-              <div class="linha-barra"><span class="rot s">SQLite</span><div class="barra sql"><i data-largura="1"></i></div><span class="val">1,2 ms</span></div>
+              <div class="linha-barra"><span class="rot t">Tubarão</span><div class="medidor tub"><i data-largura="100"></i></div><span class="val">137 ms</span></div>
+              <div class="linha-barra"><span class="rot s">SQLite</span><div class="medidor sql"><i data-largura="1"></i></div><span class="val">1,2 ms</span></div>
             </div>
-            <div class="barra-item">
+            <div class="medidor-item">
               <div class="titulo"><span>inserção por segundo</span><em>maior é melhor</em></div>
-              <div class="linha-barra"><span class="rot t">Tubarão</span><div class="barra tub"><i data-largura="26"></i></div><span class="val">290/s</span></div>
-              <div class="linha-barra"><span class="rot s">SQLite</span><div class="barra sql"><i data-largura="100"></i></div><span class="val">1.119/s</span></div>
+              <div class="linha-barra"><span class="rot t">Tubarão</span><div class="medidor tub"><i data-largura="26"></i></div><span class="val">290/s</span></div>
+              <div class="linha-barra"><span class="rot s">SQLite</span><div class="medidor sql"><i data-largura="100"></i></div><span class="val">1.119/s</span></div>
             </div>
           </div>
           <div class="legenda">
@@ -827,6 +885,14 @@ ORDER BY total DESC;</textarea>
 
 <div class="toast" id="toast" aria-live="polite"></div>
 
+<div class="paleta" id="paleta" role="dialog" aria-modal="true" aria-label="Exemplos e histórico">
+  <div class="paleta-caixa">
+    <input id="paleta-busca" type="text" placeholder="Buscar exemplo ou consulta antiga…" aria-label="Buscar" autocomplete="off" spellcheck="false">
+    <ul id="paleta-lista" role="listbox" aria-label="Resultados"></ul>
+    <div class="paleta-pe"><kbd>↑</kbd><kbd>↓</kbd> navegar · <kbd>Enter</kbd> aplicar · <kbd>Esc</kbd> fechar</div>
+  </div>
+</div>
+
 <script>
 (function(){
   "use strict";
@@ -931,6 +997,155 @@ ORDER BY total DESC;</textarea>
     setTimeout(function(){ caixa.remove(); }, 2600);
   }
 
+
+  /* ------------------------------------------------ rascunho e histórico */
+  var CHAVE_RASCUNHO = 'tubarao.rascunho.v1';
+  var CHAVE_HIST = 'tubarao.historico.v1';
+  var SQL_PADRAO = '';
+  var historico = [];
+  var indiceHistorico = -1;
+  var paletaModo = 'exemplos';
+  var paletaItens = [];
+  var paletaSel = 0;
+
+  function lerChave(chave, padrao){
+    try { var bruto = localStorage.getItem(chave); return bruto ? JSON.parse(bruto) : padrao; }
+    catch (e) { return padrao; }
+  }
+  function gravarChave(chave, valor){
+    try { localStorage.setItem(chave, JSON.stringify(valor)); } catch (e) {}
+  }
+
+  function dicaErro(mensagem){
+    var m = String(mensagem || '');
+    if (/no such table/i.test(m)) return 'Essa tabela não existe — confira o nome no painel Schema.';
+    if (/no such column/i.test(m)) return 'Essa coluna não existe na tabela — confira o schema.';
+    if (/syntax|inesperado|esperado|token|parse/i.test(m)) return 'O parser parou num ponto inesperado: confira vírgulas, parênteses e palavras-chave.';
+    if (/UNIQUE|duplicad/i.test(m)) return 'Chave repetida: já existe linha com esse valor.';
+    if (/estrangeira|foreign/i.test(m)) return 'Chave estrangeira: o valor referenciado não existe na tabela pai.';
+    if (/trava|lock|bloquead/i.test(m)) return 'Outro processo está escrevendo neste arquivo agora.';
+    return '';
+  }
+
+  function registrarHistorico(sql, info){
+    historico = historico.filter(function(item){ return item.sql !== sql; });
+    historico.unshift({sql: sql, ms: info.ms || 0, erro: !!info.erro});
+    historico = historico.slice(0, 30);
+    gravarChave(CHAVE_HIST, historico);
+    indiceHistorico = -1;
+  }
+
+  function aplicarSql(sql){
+    editor.value = sql;
+    ajustarQuebra();
+    atualizarRealce();
+    gravarChave(CHAVE_RASCUNHO, sql);
+    editor.focus();
+  }
+
+  /* --------------------------------------------------------- paleta Ctrl+K */
+  var EXEMPLOS_EXTRA = [
+    {rotulo: 'pedidos', titulo: "SELECT * FROM pedidos"},
+    {rotulo: 'contagem', titulo: "SELECT COUNT(*) AS q FROM itens"},
+    {rotulo: 'indice', titulo: "CREATE INDEX ix_pago ON itens (pago)"},
+    {rotulo: 'alter', titulo: "ALTER TABLE itens ADD COLUMN obs TEXT DEFAULT 'sem obs'"},
+    {rotulo: 'drop coluna', titulo: "ALTER TABLE itens DROP COLUMN obs"},
+    {rotulo: 'vacuum', titulo: "VACUUM"},
+    {rotulo: 'snapshot', titulo: "BEGIN SNAPSHOT"},
+    {rotulo: 'trigram', titulo: "CREATE INDEX ix_nome_tri ON pedidos USING TRIGRAM (cliente)"},
+    {rotulo: 'like no meio', titulo: "SELECT * FROM pedidos WHERE cliente LIKE '%an%'"},
+    {rotulo: 'explain', titulo: "EXPLAIN SELECT * FROM itens WHERE pedido_id = 1"},
+    {rotulo: 'janela', titulo: "SELECT id, valor, ROW_NUMBER() OVER (ORDER BY valor DESC) AS pos FROM itens"},
+    {rotulo: 'rollback', titulo: "BEGIN; DELETE FROM itens; ROLLBACK;"}
+  ];
+
+  function exemplos(){
+    var lista = [];
+    var chips = document.querySelectorAll('.chip[data-sql]');
+    for (var i = 0; i < chips.length; i++){
+      lista.push({rotulo: chips[i].textContent.trim(), titulo: chips[i].getAttribute('data-sql')});
+    }
+    return lista.concat(EXEMPLOS_EXTRA);
+  }
+
+  function abrirPaleta(modo){
+    paletaModo = modo || 'exemplos';
+    $('paleta').classList.add('aberta');
+    $('paleta-busca').value = '';
+    montarPaleta('');
+    setTimeout(function(){ $('paleta-busca').focus(); }, 30);
+  }
+  function fecharPaleta(){ $('paleta').classList.remove('aberta'); }
+
+  function montarPaleta(filtro){
+    var base = paletaModo === 'historico'
+      ? historico.map(function(item){
+          return {rotulo: item.erro ? 'falhou' : (item.ms ? item.ms.toFixed(1) + ' ms' : 'ok'), titulo: item.sql};
+        })
+      : exemplos();
+    var alvo = String(filtro || '').trim().toLowerCase();
+    itensVisiveis = base.filter(function(item){
+      if (!alvo) return true;
+      return item.titulo.toLowerCase().indexOf(alvo) !== -1
+        || String(item.rotulo || '').toLowerCase().indexOf(alvo) !== -1;
+    });
+    paletaSel = 0;
+    desenharPaleta(itensVisiveis);
+  }
+
+  function desenharPaleta(itens){
+    var lista = $('paleta-lista');
+    lista.innerHTML = '';
+    if (!itens.length){
+      var vazio = document.createElement('li');
+      vazio.textContent = paletaModo === 'historico' ? 'nenhuma consulta ainda' : 'nada encontrado';
+      vazio.style.color = 'var(--fraco)';
+      lista.appendChild(vazio);
+      return;
+    }
+    itens.forEach(function(item, indice){
+      var li = document.createElement('li');
+      li.setAttribute('role', 'option');
+      if (indice === paletaSel) li.className = 'sel';
+      var titulo = document.createElement('b');
+      titulo.textContent = item.titulo.replace(/\s+/g, ' ').slice(0, 96);
+      var etiqueta = document.createElement('span');
+      etiqueta.textContent = item.rotulo || '';
+      li.appendChild(titulo);
+      li.appendChild(etiqueta);
+      li.addEventListener('mousedown', function(evento){
+        evento.preventDefault();
+        aplicarSql(item.titulo);
+        fecharPaleta();
+        toast('consulta aplicada no editor');
+      });
+      lista.appendChild(li);
+    });
+  }
+
+  var itensVisiveis = [];
+
+  function navegarPaleta(passo){
+    if (!itensVisiveis.length) return;
+    paletaSel = (paletaSel + passo + itensVisiveis.length) % itensVisiveis.length;
+    var filhos = $('paleta-lista').children;
+    for (var i = 0; i < filhos.length; i++){
+      filhos[i].className = (i === paletaSel) ? 'sel' : '';
+    }
+    if (filhos[paletaSel] && filhos[paletaSel].scrollIntoView){
+      filhos[paletaSel].scrollIntoView({block: 'nearest'});
+    }
+  }
+
+  /* ----------------------------------------------- link compartilhável */
+  function codificarSql(sql){
+    return btoa(unescape(encodeURIComponent(sql))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function decodificarSql(texto){
+    var limpo = texto.replace(/-/g, '+').replace(/_/g, '/');
+    return decodeURIComponent(escape(atob(limpo)));
+  }
+
   function bytes(n){
     if (n === undefined || n === null) return '—';
     if (n < 1024) return n + ' B';
@@ -982,6 +1197,14 @@ ORDER BY total DESC;</textarea>
       caixa.className = 'erro';
       caixa.textContent = dados.erro;
       resultado.appendChild(caixa);
+      var dica = dicaErro(dados.erro);
+      if (dica){
+        var ajuda = document.createElement('div');
+        ajuda.className = 'vazio sem-linha';
+        ajuda.style.paddingTop = '10px';
+        ajuda.textContent = 'Dica: ' + dica;
+        resultado.appendChild(ajuda);
+      }
       return;
     }
     if (!dados.colunas || !dados.colunas.length){
@@ -996,8 +1219,24 @@ ORDER BY total DESC;</textarea>
       pre.className = 'json';
       pre.textContent = JSON.stringify(dados.linhas, null, 2);
       resultado.appendChild(pre);
+    } else if (!dados.linhas || !dados.linhas.length){
+      var nada = document.createElement('div');
+      nada.className = 'vazio sem-linha';
+      nada.textContent = 'A consulta rodou e não devolveu linha nenhuma — o filtro não pegou nada.';
+      resultado.appendChild(nada);
+      return;
     } else {
       resultado.appendChild(tabelaDe(dados.colunas, dados.linhas));
+      var rodape = document.createElement('div');
+      rodape.className = 'rodape-tabela';
+      var esquerda = document.createElement('span');
+      esquerda.textContent = dados.linhas.length + (dados.linhas.length === 1 ? ' linha' : ' linhas')
+        + ' · ' + dados.colunas.length + (dados.colunas.length === 1 ? ' coluna' : ' colunas');
+      var direita = document.createElement('span');
+      direita.textContent = dados.ms ? dados.ms.toFixed(2) + ' ms' : '';
+      rodape.appendChild(esquerda);
+      rodape.appendChild(direita);
+      resultado.appendChild(rodape);
     }
   }
 
@@ -1023,12 +1262,14 @@ ORDER BY total DESC;</textarea>
     }).then(function(pacote){
       var corpo = pacote.corpo || {};
       if (!pacote.ok || corpo.erro){
+        registrarHistorico(sql, {erro: true});
         ultimoResultado = {erro: corpo.erro || ('HTTP ' + pacote.status)};
         renderizar();
         $('tempo').textContent = '—'; $('linhas').textContent = '—';
         toast('erro no SQL', true);
         return;
       }
+      registrarHistorico(sql, {ms: corpo.ms || 0});
       ultimoResultado = {
         colunas: corpo.columns || [],
         linhas: corpo.rows || [],
@@ -1300,6 +1541,66 @@ ORDER BY total DESC;</textarea>
   }
   ajustarQuebra();
   window.addEventListener('resize', function(){ ajustarQuebra(); atualizarRealce(); });
+
+  SQL_PADRAO = editor.value;
+  historico = lerChave(CHAVE_HIST, []);
+  if (!Array.isArray(historico)) historico = [];
+
+  var rascunho = lerChave(CHAVE_RASCUNHO, '');
+  if (rascunho && rascunho !== SQL_PADRAO) editor.value = rascunho;
+
+  if (/^#sql=/.test(location.hash)){
+    try {
+      var doLink = decodificarSql(location.hash.slice(5));
+      if (doLink){ editor.value = doLink; toast('consulta carregada do link'); }
+    } catch (e) {}
+  }
+
+  var timerRascunho = null;
+  editor.addEventListener('input', function(){
+    clearTimeout(timerRascunho);
+    timerRascunho = setTimeout(function(){ gravarChave(CHAVE_RASCUNHO, editor.value); }, 500);
+  });
+
+  $('compartilhar').addEventListener('click', function(){
+    var url = location.href.split('#')[0] + '#sql=' + codificarSql(editor.value);
+    copiarTexto(url, 'link com a consulta copiado');
+  });
+  $('historico-btn').addEventListener('click', function(){
+    abrirPaleta(historico.length ? 'historico' : 'exemplos');
+  });
+  $('paleta-busca').addEventListener('input', function(){ montarPaleta(this.value); });
+  $('paleta-busca').addEventListener('keydown', function(evento){
+    if (evento.key === 'ArrowDown'){ evento.preventDefault(); navegarPaleta(1); }
+    else if (evento.key === 'ArrowUp'){ evento.preventDefault(); navegarPaleta(-1); }
+    else if (evento.key === 'Enter'){
+      evento.preventDefault();
+      var escolhido = itensVisiveis[paletaSel];
+      if (escolhido){ aplicarSql(escolhido.titulo); fecharPaleta(); }
+    }
+    else if (evento.key === 'Escape'){ fecharPaleta(); }
+  });
+  $('paleta').addEventListener('mousedown', function(evento){
+    if (evento.target === this) fecharPaleta();
+  });
+
+  document.addEventListener('keydown', function(evento){
+    var meta = evento.ctrlKey || evento.metaKey;
+    if (!meta) return;
+    var tecla = String(evento.key).toLowerCase();
+    if (tecla === 'k'){ evento.preventDefault(); abrirPaleta('exemplos'); return; }
+    if (evento.key === 'ArrowUp' || evento.key === 'ArrowDown'){
+      if (!historico.length) return;
+      evento.preventDefault();
+      if (evento.key === 'ArrowUp'){
+        indiceHistorico = indiceHistorico < 0 ? 0 : Math.min(historico.length - 1, indiceHistorico + 1);
+      } else {
+        indiceHistorico = Math.max(-1, indiceHistorico - 1);
+      }
+      aplicarSql(indiceHistorico === -1 ? SQL_PADRAO : historico[indiceHistorico].sql);
+      toast(indiceHistorico === -1 ? 'voltou para o exemplo' : 'consulta ' + (indiceHistorico + 1) + ' de ' + historico.length);
+    }
+  });
 
   atualizarRealce();
   carregarSchema();
