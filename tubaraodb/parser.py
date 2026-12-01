@@ -55,6 +55,7 @@ PALAVRAS = {
     "TRUE",
     "FALSE",
     "BEGIN",
+    "SNAPSHOT",
     "COMMIT",
     "ROLLBACK",
     "INDEX",
@@ -73,10 +74,14 @@ PALAVRAS = {
     "AVG",
     "MIN",
     "MAX",
+    "OVER",
+    "USING",
+    "TRIGRAM",
     "UNION",
     "ALL",
     "EXPLAIN",
     "ALTER",
+    "VACUUM",
     "ADD",
     "COLUMN",
     "RENAME",
@@ -89,6 +94,19 @@ PALAVRAS = {
     "WORK",
     "TRANSACTION",
     "VARCHAR",
+}
+
+FUNCOES_JANELA = {
+    "ROW_NUMBER",
+    "RANK",
+    "DENSE_RANK",
+    "LAG",
+    "LEAD",
+    "SUM",
+    "AVG",
+    "COUNT",
+    "MIN",
+    "MAX",
 }
 
 TIPOS_SQL = {
@@ -263,6 +281,9 @@ class Parser:
             self.aceitar_palavra("PLAN")
             comando = self.select_ou_uniao()
             comando["explicar"] = True
+        elif palavra == "VACUUM":
+            self.avancar()
+            comando = {"tipo": "vacuum"}
         elif palavra == "ALTER":
             comando = self.alter()
         elif palavra == "SELECT":
@@ -280,7 +301,10 @@ class Parser:
         elif palavra == "BEGIN":
             self.avancar()
             self.aceitar_palavra("TRANSACTION")
-            comando = {"tipo": "begin"}
+            if self.aceitar_palavra("SNAPSHOT"):
+                comando = {"tipo": "begin_snapshot"}
+            else:
+                comando = {"tipo": "begin"}
         elif palavra == "COMMIT":
             self.avancar()
             self.aceitar_palavra("WORK")
@@ -300,18 +324,53 @@ class Parser:
 
     def select_ou_uniao(self) -> Dict:
         """SELECT ... UNION [ALL] SELECT ... — encadeia a esquerda."""
+        ordem_topo = []
+        limite_topo = None
+        offset_topo = 0
         esquerda = self.select()
         while self.aceitar_palavra("UNION"):
             todos = self.aceitar_palavra("ALL")
             if not todos:
                 self.aceitar_palavra("DISTINCT")
             direita = self.select()
+            # o ORDER BY/LIMIT que veio no fim pertence a uniao inteira, nao ao
+            # ultimo SELECT: tira de la' e aplica no no' de uniao
+            ordem_topo = direita.pop("ordem", [])
+            limite_topo = direita.pop("limite", None)
+            offset_topo = direita.pop("offset", 0)
             esquerda = {
                 "tipo": "uniao",
                 "esquerda": esquerda,
                 "direita": direita,
                 "todos": todos,
             }
+
+        if esquerda.get("tipo") == "uniao":
+            # ORDER BY/LIMIT depois da uniao valem para o resultado combinado
+            ordem = []
+            if self.aceitar_palavra("ORDER"):
+                self.exigir_palavra("BY")
+                while True:
+                    coluna = self.referencia()
+                    ascendente = True
+                    if self.aceitar_palavra("DESC"):
+                        ascendente = False
+                    else:
+                        self.aceitar_palavra("ASC")
+                    ordem.append((coluna, ascendente))
+                    if self.atual().tipo == "PONT" and self.atual().valor == ",":
+                        self.avancar()
+                        continue
+                    break
+            limite = None
+            offset = 0
+            if self.aceitar_palavra("LIMIT"):
+                limite = self.numero_inteiro("LIMIT")
+            if self.aceitar_palavra("OFFSET"):
+                offset = self.numero_inteiro("OFFSET")
+            esquerda["ordem_global"] = ordem or ordem_topo
+            esquerda["limite_global"] = limite if limite is not None else limite_topo
+            esquerda["offset_global"] = offset or offset_topo
         return esquerda
 
     def select(self) -> Dict:
@@ -444,6 +503,20 @@ class Parser:
                 else:
                     argumento = self.primario()
                 self.exigir_pont(")")
+                if self.e_palavra("OVER"):
+                    # agregado com OVER (...) vira funcao de janela
+                    particao, ordem = self.ler_over()
+                    item = {
+                        "tipo": "janela",
+                        "funcao": palavra.lower(),
+                        "argumento": argumento if argumento.get("op") != "estrela" else None,
+                        "particao": particao,
+                        "ordem": ordem,
+                    }
+                    rotulo = self.alias_opcional()
+                    if rotulo:
+                        item["alias"] = rotulo
+                    return item
                 item = {
                     "tipo": "agregado",
                     "funcao": palavra.lower(),
@@ -464,6 +537,14 @@ class Parser:
             if rotulo:
                 item["alias"] = rotulo
             return item
+
+        if token.tipo == "WORD" and token.valor.upper() in FUNCOES_JANELA:
+            janela = self.tentar_janela()
+            if janela is not None:
+                rotulo = self.alias_opcional()
+                if rotulo:
+                    janela["alias"] = rotulo
+                return janela
 
         if token.tipo == "NUMBER" or token.tipo == "STRING":
             valor = self.valor()
@@ -487,6 +568,65 @@ class Parser:
         if rotulo:
             item["alias"] = rotulo
         return item
+
+    def tentar_janela(self) -> Optional[Dict]:
+        """Tenta ler FUNCAO(...) OVER (...). Se nao tiver OVER, devolve None."""
+        marcador = self.i
+        palavra = self.atual().valor.upper()
+        self.avancar()
+        self.exigir_pont("(")
+        argumento = None
+        if not (self.atual().tipo == "PONT" and self.atual().valor == ")"):
+            if self.atual().tipo == "PONT" and self.atual().valor == "*":
+                self.avancar()
+                argumento = {"op": "estrela"}
+            else:
+                argumento = self.referencia()
+                if self.atual().tipo == "PONT" and self.atual().valor == ",":
+                    self.avancar()
+                    self.numero_inteiro("LAG/LEAD")  # deslocamento opcional
+        self.exigir_pont(")")
+
+        if not self.e_palavra("OVER"):
+            self.i = marcador
+            return None
+        particao, ordem = self.ler_over()
+        return {
+            "tipo": "janela",
+            "funcao": palavra.lower(),
+            "argumento": argumento,
+            "particao": particao,
+            "ordem": ordem,
+            "rotulo": None,
+        }
+
+    def ler_over(self):
+        self.exigir_palavra("OVER")
+        self.exigir_pont("(")
+        particao: List[str] = []
+        ordem: List = []
+        if self.aceitar_palavra("PARTITION"):
+            self.exigir_palavra("BY")
+            particao.append(self.referencia())
+            while self.atual().tipo == "PONT" and self.atual().valor == ",":
+                self.avancar()
+                particao.append(self.referencia())
+        if self.aceitar_palavra("ORDER"):
+            self.exigir_palavra("BY")
+            while True:
+                coluna = self.referencia()
+                ascendente = True
+                if self.aceitar_palavra("DESC"):
+                    ascendente = False
+                else:
+                    self.aceitar_palavra("ASC")
+                ordem.append((coluna, ascendente))
+                if self.atual().tipo == "PONT" and self.atual().valor == ",":
+                    self.avancar()
+                    continue
+                break
+        self.exigir_pont(")")
+        return particao, ordem
 
     def numero_inteiro(self, contexto: str) -> int:
         token = self.atual()
@@ -577,6 +717,17 @@ class Parser:
             nome = self.identificador()
             self.exigir_palavra("ON")
             tabela = self.identificador()
+            usando = None
+            if self.aceitar_palavra("USING"):
+                token = self.atual()
+                if token.tipo != "WORD":
+                    raise self.erro("USING espera o tipo do indice (TRIGRAM)")
+                usando = token.valor.upper()
+                self.avancar()
+                if usando != "TRIGRAM":
+                    raise self.erro("tipo de indice desconhecido: %s" % usando)
+                if self.atual().tipo == "PONT" and self.atual().valor == ",":
+                    self.avancar()
             self.exigir_pont("(")
             coluna = self.identificador()
             self.exigir_pont(")")
@@ -586,6 +737,7 @@ class Parser:
                 "tabela": tabela,
                 "coluna": coluna,
                 "unico": unico,
+                "usando": usando,
                 "se_nao_existir": se_nao_existir,
             }
         self.exigir_palavra("TABLE")

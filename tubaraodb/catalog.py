@@ -1,13 +1,14 @@
-"""Catalogo: o que existe no banco (tabelas, colunas, rowid corrente).
+"""Catalogo: o que existe no banco (tabelas, colunas, indices, rowid corrente).
 
-Fica inteiro em uma pagina (JSON). 4 KB dao para centenas de tabelas, o que e'
-folgado para um banco pessoal e evita uma tabela de sistema com o mesmo problema
-que ela resolveria. Quando passar disso, o catalogo vira heap como qualquer outra
-tabela - anotado no README como limite conhecido.
+O catalogo e' um JSON encadeado em varias paginas. A pagina 1 guarda o primeiro
+pedaco; o cabecalho de cada pagina tem o id da proxima (0 = fim) e o tamanho do
+pedaco. Banco antigo, com o JSON inteiro na pagina 1, continua sendo lido: se o
+conteudo comeca com '{', o formato e' legado e nao existe encadeamento.
 """
 from __future__ import annotations
 
 import json
+import struct
 from typing import Dict, List, Optional
 
 from .pager import PAGINA_CATALOGO, PAGE_SIZE, Pager, pagina_nova
@@ -26,6 +27,9 @@ TIPOS_NORMALIZADOS = {
 
 VAZIO = {"next_table": 2, "tabelas": {}}
 
+CABECALHO_CHUNK = 6  # u32 proxima pagina + u16 tamanho do pedaco
+CAPACIDADE = PAGE_SIZE - 4 - CABECALHO_CHUNK
+
 
 class CatalogError(Exception):
     pass
@@ -35,7 +39,10 @@ class Catalogo:
     def __init__(self, pager: Pager):
         self.pager = pager
         self.sujo = False
+        self.paginas_extras: List[int] = []
         self.dados = self._carregar()
+
+    # ------------------------------------------------------------------ leitura
 
     def _carregar(self) -> Dict:
         try:
@@ -44,6 +51,25 @@ class Catalogo:
             return json.loads(json.dumps(VAZIO))
         if not bruto.strip(b"\x00"):
             return json.loads(json.dumps(VAZIO))
+        if bruto[:1] == b"{":
+            return self._decodificar(bruto)  # formato legado: uma pagina so'
+
+        pedacos = []
+        page_id = PAGINA_CATALOGO
+        vistos = set()
+        while page_id:
+            if page_id in vistos:  # pragma: no cover - arquivo corrompido
+                break
+            vistos.add(page_id)
+            dados = self.pager.ler(page_id)
+            proxima, tamanho = struct.unpack_from("<IH", dados, 4)
+            pedacos.append(bytes(dados[4 + CABECALHO_CHUNK : 4 + CABECALHO_CHUNK + tamanho]))
+            if page_id != PAGINA_CATALOGO:
+                self.paginas_extras.append(page_id)
+            page_id = proxima
+        return self._decodificar(b"".join(pedacos))
+
+    def _decodificar(self, bruto: bytes) -> Dict:
         try:
             dados = json.loads(bruto.decode("utf-8").rstrip("\x00"))
         except (ValueError, UnicodeDecodeError):
@@ -68,8 +94,7 @@ class Catalogo:
             vistos.add(chave)
 
         raiz = self.pager.alocar()
-        pagina_nova_bytes = pagina_nova(self.pager.page_size)
-        self.pager.escrever(raiz, pagina_nova_bytes)
+        self.pager.escrever(raiz, pagina_nova(self.pager.page_size))
 
         meta = {
             "nome": nome,
@@ -102,16 +127,31 @@ class Catalogo:
     def marcar_sujo(self) -> None:
         self.sujo = True
 
+    # --------------------------------------------------------------- paginacao
+
     def bytes_pagina(self) -> bytearray:
+        """Compatibilidade: devolve a primeira pagina do JSON encadeado."""
+        return self.paginas()[PAGINA_CATALOGO]
+
+    def paginas(self) -> Dict[int, bytearray]:
         bruto = json.dumps(self.dados, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-        if len(bruto) > PAGE_SIZE - 4:
-            raise CatalogError(
-                "catalogo nao cabe em uma pagina (%d bytes); divida em menos tabelas"
-                % len(bruto)
-            )
-        dados = bytearray(self.pager.page_size)
-        dados[4 : 4 + len(bruto)] = bruto
-        return dados
+        pedacos = [bruto[i : i + CAPACIDADE] for i in range(0, len(bruto), CAPACIDADE)] or [b""]
+        ids = [PAGINA_CATALOGO] + list(self.paginas_extras)
+        while len(ids) < len(pedacos):
+            ids.append(self.pager.alocar())
+            self.paginas_extras.append(ids[-1])
+        saida: Dict[int, bytearray] = {}
+        for indice, pedaco in enumerate(pedacos):
+            proxima = ids[indice + 1] if indice + 1 < len(pedacos) else 0
+            dados = bytearray(self.pager.page_size)
+            struct.pack_into("<IH", dados, 4, proxima, len(pedaco))
+            dados[4 + CABECALHO_CHUNK : 4 + CABECALHO_CHUNK + len(pedaco)] = pedaco
+            saida[ids[indice]] = dados
+        for page_id in ids[len(pedacos) :]:
+            dados = bytearray(self.pager.page_size)
+            struct.pack_into("<IH", dados, 4, 0, 0)
+            saida[page_id] = dados
+        return saida
 
 
 def pager_leitura(pager: Pager) -> bytes:

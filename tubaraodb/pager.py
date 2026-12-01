@@ -53,6 +53,8 @@ class Pager:
         # ganchos usados pelo engine para transacao (imagem anterior das paginas)
         self.ao_ler = None
         self.ao_alocar = None
+        # snapshot de leitura (BEGIN SNAPSHOT): imagem congelada das paginas
+        self._snapshot = None
         novo = not self.caminho.exists() or self.caminho.stat().st_size == 0
         self.arquivo = open(self.caminho, "r+b" if not novo else "w+b")
         if novo:
@@ -101,7 +103,30 @@ class Pager:
 
     # ------------------------------------------------------------------ leitura
 
+    def iniciar_snapshot(self) -> int:
+        """Congela o estado atual copiando as paginas para a memoria.
+
+        Custa `n_paginas * page_size` de RAM, mas garante que duas consultas
+        seguidas na mesma sessao vejam exatamente o mesmo banco, mesmo que
+        outro processo escreva no meio. Nao e' MVCC: e' retrato completo.
+        """
+        congelado = {}
+        for page_id in range(self.n_paginas):
+            congelado[page_id] = bytes(self.ler(page_id))
+        self._snapshot = congelado
+        return len(congelado)
+
+    def encerrar_snapshot(self) -> None:
+        self._snapshot = None
+
+    def em_snapshot(self) -> bool:
+        return self._snapshot is not None
+
     def ler(self, page_id: int) -> bytearray:
+        if self._snapshot is not None:
+            if page_id not in self._snapshot:
+                raise IndexError("pagina %d nao existe no snapshot" % page_id)
+            return bytearray(self._snapshot[page_id])
         if page_id < 0 or page_id >= self.n_paginas:
             raise IndexError("pagina %d fora do arquivo (%d paginas)" % (page_id, self.n_paginas))
         em_cache = self._cache.get(page_id)

@@ -399,7 +399,8 @@
           Páginas de <b>4 KB com checksum</b>, <b>WAL</b> que sobrevive a queda no meio da escrita,
           <b>árvore B+</b> com split, borrow e merge, <b>transações</b> com ROLLBACK, <b>índices secundários</b>,
           <b>JOIN</b>, <b>GROUP BY</b>, <b>subconsulta</b>, <b>UNION</b>, <b>ALTER TABLE</b>, chave estrangeira,
-          <b>EXPLAIN</b> e leitura concorrente. Parser SQL escrito à mão, zero dependências de armazenamento.
+          <b>EXPLAIN</b>, <b>funções de janela</b>, <b>índice de trigrama</b>, <b>snapshot de leitura</b> e <b>VACUUM</b>.
+          Parser SQL escrito à mão, zero dependências de armazenamento.
         </p>
         <div class="cta">
           <a class="botao forte" href="#console">
@@ -413,7 +414,7 @@
         </div>
 
         <div class="metricas">
-          <div class="metrica verde"><div class="valor" data-contar="167">0</div><div class="rotulo">testes passando</div></div>
+          <div class="metrica verde"><div class="valor" data-contar="180">0</div><div class="rotulo">testes passando</div></div>
           <div class="metrica agua"><div class="valor" data-contar="89" data-sufixo="%">0</div><div class="rotulo">de cobertura</div></div>
           <div class="metrica roxo"><div class="valor">0</div><div class="rotulo">dependências</div></div>
           <div class="metrica rosa"><div class="valor">0,16<span>ms</span></div><div class="rotulo">busca por chave</div></div>
@@ -511,6 +512,7 @@ ORDER BY total DESC;</textarea>
             <span class="chip" data-sql="BEGIN; UPDATE itens SET pago = true WHERE id = 3; COMMIT;">transacao</span>
             <span class="chip" data-sql="SELECT * FROM itens WHERE pago = true">pagos</span>
             <span class="chip" data-sql="EXPLAIN SELECT * FROM itens WHERE id = 2">explain</span>
+            <span class="chip" data-sql="SELECT id, valor, ROW_NUMBER() OVER (ORDER BY valor DESC) AS pos, SUM(valor) OVER (ORDER BY id) AS acumulado FROM itens">janela</span>
             <span class="chip" data-sql="SELECT cliente FROM pedidos WHERE id IN (SELECT pedido_id FROM itens WHERE valor > 100)">subquery</span>
             <span class="chip" data-sql="SELECT cliente FROM pedidos UNION ALL SELECT cliente FROM pedidos">union</span>
             <span class="chip" data-sql="DELETE FROM itens WHERE id = 3">delete</span>
@@ -727,7 +729,7 @@ ORDER BY total DESC;</textarea>
           <pre class="codigo"><span class="cm"># saída do bench, 2000 linhas</span>
 <span class="dim">tubarao</span>  insercao 290/s   ponto p50 0,16 ms   faixa 0,94 ms
 <span class="dim">sqlite</span>   insercao 1119/s  ponto p50 0,01 ms   faixa 0,09 ms
-<span class="cm"># cobertura: 89% · testes: 167 · runtime deps: 0</span></pre>
+<span class="cm"># cobertura: 89% · testes: 180 · runtime deps: 0</span></pre>
           <div class="nota">
             Varredura sem índice custa ~4&nbsp;µs por linha, o preço de decodificar Python puro.
             É por isso que índice existe — e o console mostra a diferença na prática.
@@ -741,7 +743,7 @@ ORDER BY total DESC;</textarea>
   <div class="limite" id="limites">
     <section>
       <div class="cabecalho"><span class="num">05</span></div>
-      <h2>Os dez limites das v0.1 e v0.2 viraram recurso</h2>
+      <h2>Os catorze limites das v0.1 a v0.3 viraram recurso</h2>
       <p class="descr">
         Cada item abaixo era uma linha na lista "o que ele ainda não faz". Todos foram implementados e
         cobertos por teste — não é promessa de roadmap, é código rodando no console acima.
@@ -768,17 +770,28 @@ ORDER BY total DESC;</textarea>
       </div>
 
       <div class="bloco" style="margin-top:14px">
+        <h3>v0.4 — a lista curta virou histórico</h3>
+        <div class="grade-limites revelar" style="margin-top:2px">
+          <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Catálogo em várias páginas.</b> O JSON encadeia em N páginas; 300 tabelas cabem sem estourar 4&nbsp;KB.</div></div>
+          <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Funções de janela.</b> <code>ROW_NUMBER</code>, <code>RANK</code>, <code>DENSE_RANK</code>, <code>LAG</code>, <code>LEAD</code> e agregados com <code>OVER (PARTITION BY ... ORDER BY ...)</code>.</div></div>
+          <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b><code>LIKE '%algo%'</code> com índice.</b> <code>CREATE INDEX ... USING TRIGRAM</code> poda por trigramas em vez de varrer a tabela.</div></div>
+          <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Snapshot e VACUUM.</b> <code>BEGIN SNAPSHOT</code> congela a leitura; <code>VACUUM</code> reescreve o arquivo e devolve página morta.</div></div>
+        </div>
+      </div>
+
+      <div class="bloco" style="margin-top:14px">
         <h3>O que continua faltando — sem maquiagem</h3>
         <div class="grade-limites" style="grid-template-columns:1fr 1fr;margin-top:2px">
-          <div class="limite-card"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 8v5M12 17h.01" stroke-linecap="round"/><circle cx="12" cy="12" r="9"/></svg><div>Sem MVCC: o leitor vê o último commit, não um retrato do início da consulta.</div></div>
-          <div class="limite-card"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 8v5M12 17h.01" stroke-linecap="round"/><circle cx="12" cy="12" r="9"/></svg><div>Sem <code>ORDER BY</code> global depois de <code>UNION</code> e sem funções de janela.</div></div>
-          <div class="limite-card"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 8v5M12 17h.01" stroke-linecap="round"/><circle cx="12" cy="12" r="9"/></svg><div>Catálogo ainda em uma página (~4&nbsp;KB de metadados).</div></div>
-          <div class="limite-card"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 8v5M12 17h.01" stroke-linecap="round"/><circle cx="12" cy="12" r="9"/></svg><div><code>LIKE</code> sem prefixo literal continua varrendo a tabela.</div></div>
+          <div class="limite-card"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 8v5M12 17h.01" stroke-linecap="round"/><circle cx="12" cy="12" r="9"/></svg><div>Snapshot é retrato em memória, não MVCC por versão — e bloqueia escritor enquanto está aberto.</div></div>
+          <div class="limite-card"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 8v5M12 17h.01" stroke-linecap="round"/><circle cx="12" cy="12" r="9"/></svg><div>Sem free list: página morta só volta no <code>VACUUM</code>, não a cada <code>DROP</code>.</div></div>
+          <div class="limite-card"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 8v5M12 17h.01" stroke-linecap="round"/><circle cx="12" cy="12" r="9"/></svg><div><code>ALTER TABLE</code> ainda reescreve a tabela inteira; não é migração preguiçosa.</div></div>
+          <div class="limite-card"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 8v5M12 17h.01" stroke-linecap="round"/><circle cx="12" cy="12" r="9"/></svg><div>Varredura sequencial de 2.000 linhas ≈ 8&nbsp;ms: custo do Python, não do desenho.</div></div>
         </div>
       </div>
     </section>
   </div>
-</main>
+
+  </main>
 
 <footer>
   <div class="limite rodape-final">

@@ -201,6 +201,7 @@ class Database:
 
         self._trava = threading.RLock()
         self.em_transacao = False
+        self.em_snapshot = False
         self._antes: Dict[int, bytes] = {}
         self._n_paginas_antes = 0
         self._alteracoes_pendentes = 0
@@ -208,6 +209,29 @@ class Database:
         self.pager.ao_alocar = self._guardar_alocacao
 
     # ------------------------------------------------------------------ lock
+
+    def _rebaixar_trava(self) -> None:
+        """Sessao de snapshot nao escreve: solta a trava exclusiva e fica em SH."""
+        if self._trava_processo is None:
+            return
+        try:
+            self._trava_processo.flock(
+                self.pager.arquivo.fileno(), self._trava_processo.LOCK_SH
+            )
+        except OSError:  # pragma: no cover
+            pass
+
+    def _reelevar_trava(self) -> None:
+        if self._trava_processo is None:
+            return
+        try:
+            self._trava_processo.flock(
+                self.pager.arquivo.fileno(), self._trava_processo.LOCK_EX | self._trava_processo.LOCK_NB
+            )
+        except OSError:
+            raise ErroSQL(
+                "nao da para sair do snapshot: outro processo esta lendo (%s)" % self.caminho
+            )
 
     def _travar_arquivo(self, compartilhada: bool = False):
         """Trava de processo (advisory, flock).
@@ -259,6 +283,12 @@ class Database:
         """
         if not self.em_transacao:
             raise ErroSQL("ROLLBACK sem BEGIN")
+        if getattr(self, "em_snapshot", False):
+            self.pager.encerrar_snapshot()
+            self._reelevar_trava()
+            self.em_snapshot = False
+            self.em_transacao = False
+            return Resultado(mensagem="snapshot encerrado")
         self.sujos.clear()
         for tabela in self._tabelas.values():
             tabela.paginas_sujas.clear()
@@ -301,13 +331,19 @@ class Database:
     # ------------------------------------------------------------------- commit
 
     def _commit(self) -> None:
+        if getattr(self, "em_snapshot", False):
+            self.pager.encerrar_snapshot()
+            self._reelevar_trava()
+            self.em_snapshot = False
+            self.em_transacao = False
+            return
         for tabela in self._tabelas.values():
             for page_id, dados in tabela.paginas_sujas.items():
                 self.sujos[page_id] = dados
             tabela.paginas_sujas.clear()
 
         if self.catalogo.sujo:
-            self.sujos[PAGINA_CATALOGO] = self.catalogo.bytes_pagina()
+            self.sujos.update(self.catalogo.paginas())
 
         if self.sujos:
             self.pager.lsn += 1
@@ -323,6 +359,76 @@ class Database:
         # indice reconstruido/comprimido tambem precisa virar estado limpo
         if getattr(self, "_indices_sujos", False):
             self._indices_sujos = False
+
+    # ------------------------------------------------------------------ vacuum
+
+    def vacuum(self) -> Resultado:
+        """Reescreve o arquivo do zero: so' as paginas vivas continuam.
+
+        Nao existe free list no motor (pagina liberada nunca volta), entao o
+        espaco de DROP TABLE/ALTER TABLE e' recuperado aqui: le' tudo, grava num
+        arquivo temporario com heaps e indices compactos e troca no lugar.
+        """
+        if self.em_transacao:
+            raise ErroSQL("VACUUM nao roda dentro de transacao")
+        self._commit()
+        antes = self.pager.n_paginas
+        temporario = str(self.caminho) + ".vacuum"
+        for extra in ("", "-wal"):
+            try:
+                os.remove(temporario + extra)
+            except OSError:
+                pass
+
+        novo = Database(temporario, sincronizar=self.wal.sincronizar_cada_commit, travar=False)
+        try:
+            tabelas = []
+            for nome in self.catalogo.tabelas():
+                meta = self._meta(nome)
+                meta_novo = novo.catalogo.criar_tabela(
+                    nome, [dict(coluna) for coluna in meta["colunas"]], meta.get("pk")
+                )
+                meta_novo["estrangeiras"] = list(meta.get("estrangeiras") or [])
+                for info in self._indices(meta):
+                    arvore, raiz = ArvoreB.criar(novo.pager, novo.sujos)
+                    meta_novo["indices"].append(
+                        {
+                            "nome": info["nome"],
+                            "coluna": info["coluna"],
+                            "raiz": raiz,
+                            "unico": bool(info.get("unico")),
+                            "tipo": info.get("tipo", "valor"),
+                        }
+                    )
+                novo.catalogo.marcar_sujo()
+                tabelas.append((meta, meta_novo, list(self._tabela(nome).registros())))
+
+            for _meta, meta_novo, registros in tabelas:
+                tabela_nova = novo._tabela(meta_novo["nome"])
+                for _rid, linha in registros:
+                    rid = tabela_nova.inserir(dict(linha))
+                    novo._inserir_indices(meta_novo, linha, rid)
+            novo._commit()
+        finally:
+            novo.fechar()
+
+        self.pager.fechar()
+        self.wal.fechar()
+        os.replace(temporario, str(self.caminho))
+        for extra in ("-wal",):
+            try:
+                os.remove(str(self.caminho) + extra)
+            except OSError:
+                pass
+        self.__init__(self.caminho)
+        depois = self.pager.n_paginas
+        return Resultado(
+            mensagem="vacuum: %d -> %d paginas (%d KB -> %d KB)"
+            % (antes, depois, antes * 4, depois * 4)
+        )
+
+    def _vacuum_sql(self) -> Resultado:
+        return self.vacuum()
 
     # ---------------------------------------------------------------- utilidades
 
@@ -409,8 +515,19 @@ class Database:
             valor = linha.get(info["coluna"])
             if valor is None:
                 continue  # NULL nao entra no indice
+            if info.get("tipo") == "trigram":
+                for grama in self._gramas(str(valor).lower()):
+                    saida.append((info, self._chave(meta, info, grama, rid)))
+                continue
             saida.append((info, self._chave(meta, info, valor, rid)))
         return saida
+
+    @staticmethod
+    def _gramas(texto: str) -> List[str]:
+        """Trigramas distintos de um texto: 'banana' -> ban, ana, nan."""
+        if len(texto) < 3:
+            return []
+        return sorted({texto[i : i + 3] for i in range(len(texto) - 2)})
 
     def _checar_unico(self, meta: Dict, linha: Dict, ignorar_rid: Optional[int] = None) -> None:
         for info in self._indices(meta):
@@ -509,7 +626,7 @@ class Database:
             return None
         prefixo_texto = _prefixo_like(direita.get("valor"))
         if not prefixo_texto:
-            return None
+            return self._plano_trigram(meta, coluna, direita.get("valor"))
         arvore = self._arvore(info)
         inicio = codificar(prefixo_texto, "TEXT")
         # ultimo prefixo possivel: incrementa o ultimo byte e corta
@@ -522,6 +639,33 @@ class Database:
             bruto[-1] += 1
             resultados = arvore.faixa(inicio, bytes(bruto) + b"\xff" * 8)
         return [rid for _chave, rid in resultados]
+
+    def _plano_trigram(self, meta: Dict, coluna: str, padrao: str) -> Optional[List[int]]:
+        """LIKE '%algo%' em coluna com indice TRIGRAM: intersecta os trigramas."""
+        info = None
+        for candidato in self._indices(meta):
+            if candidato.get("tipo") == "trigram" and candidato["coluna"] == coluna:
+                info = candidato
+                break
+        if info is None or not isinstance(padrao, str):
+            return None
+        trechos = [trecho for trecho in padrao.split("%") if len(trecho) >= 3]
+        if not trechos:
+            return None
+        maior = max(trechos, key=len)
+        gramas = self._gramas(maior.lower())
+        if not gramas:
+            return None
+        arvore = self._arvore(info)
+        conjuntos = []
+        for grama in gramas[:4]:  # usa no maximo 4 gramas por predicado
+            chave = codificar(grama, "TEXT")
+            rids = {rid for _chave, rid in arvore.faixa(chave, chave + b"\xff" * 8)}
+            if not rids:
+                return []
+            conjuntos.append(rids)
+        resultado = set.intersection(*conjuntos)
+        return sorted(resultado)
 
     # -------------------------------------------------------------- expressoes
 
@@ -645,11 +789,24 @@ class Database:
 
         if tipo == "begin":
             return self._iniciar()
+        if tipo == "begin_snapshot":
+            if self.em_transacao:
+                raise ErroSQL("ja' existe transacao aberta")
+            self._rebaixar_trava()
+            paginas = self.pager.iniciar_snapshot()
+            self.em_transacao = True
+            self.em_snapshot = True
+            self._n_paginas_antes = self.pager.n_paginas
+            return Resultado(
+                mensagem="snapshot de leitura aberto (%d paginas congeladas)" % paginas
+            )
         if tipo == "commit":
             return self._confirmar()
         if tipo == "rollback":
             return self._desfazer()
 
+        if self.em_snapshot and tipo not in ("select", "uniao", "commit", "rollback"):
+            raise ErroSQL("snapshot de leitura: somente SELECT e COMMIT")
         if self.somente_leitura and tipo not in ("select", "uniao"):
             raise ErroSQL("banco aberto em modo somente leitura")
 
@@ -676,6 +833,8 @@ class Database:
                 resultado = self._alter_rename(comando)
             elif tipo == "alter_rename_column":
                 resultado = self._alter_rename_column(comando)
+            elif tipo == "vacuum":
+                resultado = self._vacuum_sql()
             elif tipo == "update":
                 resultado = self._update(comando)
             elif tipo == "delete":
@@ -908,13 +1067,20 @@ class Database:
             "coluna": coluna,
             "raiz": raiz,
             "unico": bool(comando.get("unico")),
+            "tipo": "trigram" if comando.get("usando") == "TRIGRAM" else "valor",
         }
+        if info["tipo"] == "trigram" and self._tipo(meta, coluna) != "TEXT":
+            raise ErroSQL("indice TRIGRAM so' faz sentido em coluna TEXT")
         # popula com o que ja' existe: indice criado depois tem que ver o passado
         tabela = self._tabela(meta["nome"])
         vistos = set()
         for rid, linha in tabela.registros():
             valor = linha.get(coluna)
             if valor is None:
+                continue
+            if info["tipo"] == "trigram":
+                for grama in self._gramas(str(valor).lower()):
+                    arvore.inserir(self._chave(meta, info, grama, rid), rid)
                 continue
             if info["unico"]:
                 if valor in vistos:
@@ -1016,6 +1182,8 @@ class Database:
                 dentro = argumento.get("nome", "?")
             prefixo = "distinct " if item.get("distinto") else ""
             return "%s(%s%s)" % (item["funcao"], prefixo, dentro)
+        if item["tipo"] == "janela":
+            return "%s() over" % item["funcao"]
         return "expr"
 
     def _linha_unica(self, alias: str, meta: Dict, linha: Dict) -> Dict:
@@ -1204,6 +1372,22 @@ class Database:
                 vistos.add(chave)
                 unicas.append(linha)
             linhas = unicas
+
+        for coluna, ascendente in reversed(comando.get("ordem_global") or []):
+            curto = coluna.split(".")[-1]
+            alvo = coluna if linhas and coluna in linhas[0] else curto
+            if linhas and alvo not in linhas[0]:
+                raise ErroSQL("ORDER BY coluna '%s' nao esta no resultado da uniao" % coluna)
+            linhas.sort(
+                key=lambda item, alvo=alvo: (item.get(alvo) is None, item.get(alvo)),
+                reverse=not ascendente,
+            )
+        deslocamento = comando.get("offset_global") or 0
+        if deslocamento:
+            linhas = linhas[deslocamento:]
+        if comando.get("limite_global") is not None:
+            linhas = linhas[: comando["limite_global"]]
+
         return Resultado(
             colunas=esquerda.colunas,
             linhas=linhas,
@@ -1225,8 +1409,12 @@ class Database:
             if comando.get("onde") is not None:
                 rids = self._plano_like(meta, comando["onde"])
                 if rids is not None:
-                    acesso, detalhe = "INDEX RANGE", "LIKE com prefixo literal"
+                    acesso = "INDEX RANGE"
                     indice = self._nome_indice_por_coluna(meta, comando["onde"])
+                    detalhe = "LIKE com prefixo literal"
+                    for info in self._indices(meta):
+                        if info.get("tipo") == "trigram" and info["nome"] == indice:
+                            detalhe = "LIKE com indice de trigrama"
                 else:
                     rids = self._plano(meta, comando["onde"])
                     if rids is not None:
@@ -1274,7 +1462,14 @@ class Database:
         for item in itens:
             if item.get("tipo") == "coluna":
                 self._validar_colunas({"op": "col", "nome": item["nome"]}, mapa)
-            else:
+            elif item.get("tipo") == "janela":
+                if isinstance(item.get("argumento"), str):
+                    self._validar_colunas({"op": "col", "nome": item["argumento"]}, mapa)
+                for coluna in item.get("particao") or []:
+                    self._validar_colunas({"op": "col", "nome": coluna}, mapa)
+                for coluna, _asc in item.get("ordem") or []:
+                    self._validar_colunas({"op": "col", "nome": coluna}, mapa)
+            elif item.get("argumento"):
                 self._validar_colunas(item.get("argumento"), mapa)
         self._validar_colunas(comando.get("onde"), mapa)
         self._validar_colunas(tendo, mapa)
@@ -1342,6 +1537,9 @@ class Database:
                 rotulos[id(item)] = self._rotulo_item(item)
 
         precisa_grupo = bool(grupo) or tem_agregado
+        valores_janela: Dict[int, List] = {}
+        if any(item.get("tipo") == "janela" for item in itens):
+            valores_janela = self._calcular_janelas(itens, linhas, meta)
         saida: List[Dict] = []
 
         if precisa_grupo:
@@ -1379,11 +1577,13 @@ class Database:
                     continue
                 saida.append(nova)
         else:
-            for linha in linhas:
+            for indice, linha in enumerate(linhas):
                 nova = {}
                 for item in itens:
                     rotulo = self._rotulo_item(item)
-                    if item.get("tipo") == "coluna":
+                    if item.get("tipo") == "janela":
+                        nova[rotulo] = valores_janela[id(item)][indice]
+                    elif item.get("tipo") == "coluna":
                         nova[rotulo] = self._coluna_do_nome(item["nome"], linha, meta)
                     elif item.get("tipo") == "literal":
                         nova[rotulo] = item.get("valor")
@@ -1412,6 +1612,89 @@ class Database:
             saida = saida[: comando["limite"]]
 
         return Resultado(colunas=colunas_saida, linhas=saida, afetadas=0)
+
+    def _calcular_janelas(self, itens: List[Dict], linhas: List[Dict], meta: Dict) -> Dict[int, List]:
+        """ROW_NUMBER/RANK/DENSE_RANK/LAG/LEAD e agregados com OVER (...)."""
+        from .parser import FUNCOES_JANELA  # noqa: F401  (documenta o conjunto aceito)
+
+        resultado: Dict[int, List] = {}
+        for item in itens:
+            if item.get("tipo") != "janela":
+                continue
+            grupos: Dict[Tuple, List[int]] = {}
+            for indice, linha in enumerate(linhas):
+                chave = tuple(
+                    self._coluna_do_nome(coluna, linha, meta) if isinstance(coluna, str) else None
+                    for coluna in item.get("particao") or []
+                )
+                grupos.setdefault(chave, []).append(indice)
+
+            valores: List = [None] * len(linhas)
+            for indices in grupos.values():
+                ordenados = self._ordenar_janela(list(indices), item, linhas, meta)
+                funcao = item["funcao"]
+                argumento = item.get("argumento")
+                if funcao == "row_number":
+                    for posicao, indice in enumerate(ordenados, start=1):
+                        valores[indice] = posicao
+                    continue
+                if funcao in ("rank", "dense_rank"):
+                    anterior = object()
+                    rank = 0
+                    denso = 0
+                    for posicao, indice in enumerate(ordenados, start=1):
+                        chave = tuple(
+                            self._coluna_do_nome(coluna, linhas[indice], meta)
+                            for coluna, _asc in item.get("ordem") or []
+                        )
+                        if chave != anterior:
+                            rank = posicao
+                            denso += 1
+                            anterior = chave
+                        valores[indice] = rank if funcao == "rank" else denso
+                    continue
+                if funcao in ("lag", "lead"):
+                    valores_particao = [
+                        self._coluna_do_nome(
+                            argumento["nome"] if isinstance(argumento, dict) else argumento,
+                            linhas[indice],
+                            meta,
+                        )
+                        for indice in ordenados
+                    ]
+                    for posicao, indice in enumerate(ordenados):
+                        alvo = posicao - 1 if funcao == "lag" else posicao + 1
+                        valores[indice] = (
+                            valores_particao[alvo] if 0 <= alvo < len(valores_particao) else None
+                        )
+                    continue
+                # agregado com OVER
+                if argumento is None or argumento.get("op") == "estrela":
+                    numeros = [1 for _ in ordenados]
+                else:
+                    numeros = [
+                        self._coluna_do_nome(
+                            argumento["nome"] if isinstance(argumento, dict) else argumento,
+                            linhas[indice],
+                            meta,
+                        )
+                        for indice in ordenados
+                    ]
+                for posicao, indice in enumerate(ordenados):
+                    recorte = numeros[: posicao + 1] if item.get("ordem") else numeros
+                    valores[indice] = self._agregar(funcao, recorte, False)
+            resultado[id(item)] = valores
+        return resultado
+
+    def _ordenar_janela(self, indices: List[int], item: Dict, linhas: List[Dict], meta: Dict) -> List[int]:
+        """Ordena por varias colunas, ASC/DESC, com NULL sempre no fim."""
+        for coluna, ascendente in reversed(item.get("ordem") or []):
+            valores = {indice: self._coluna_do_nome(coluna, linhas[indice], meta) for indice in indices}
+            nao_nulos = [indice for indice in indices if valores[indice] is not None]
+            nulos = [indice for indice in indices if valores[indice] is None]
+            nao_nulos.sort(key=lambda indice: valores[indice], reverse=not ascendente)
+            indices = nao_nulos + nulos
+        return indices
 
     def _tem_agregado(self, expr: Optional[Dict]) -> bool:
         if not expr:
