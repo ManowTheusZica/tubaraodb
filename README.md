@@ -27,7 +27,7 @@ FROM contas GROUP BY ativo HAVING COUNT(*) > 1 ORDER BY total DESC;
 | | |
 |---|---|
 | versão | 0.2.0 |
-| testes | 146 passando |
+| testes | 147 passando |
 | cobertura | 89% |
 | linhas de código | ~2.550 (motor + parser + servidor) |
 | Python | 3.9+ (testado em 3.11, 3.12, 3.13 e 3.14) |
@@ -165,7 +165,7 @@ pip install -e ".[dev]"
 
 python -m tubaraodb banco.db          # REPL: SQL terminado em ;
 python -m tubaraodb.server banco.db   # API + playground em http://127.0.0.1:8000
-pytest --cov=tubaraodb                # 146 testes
+pytest --cov=tubaraodb                # 147 testes
 python bench/bench.py 2000            # benchmark contra o sqlite3
 ```
 
@@ -223,7 +223,7 @@ tubaraodb/
   engine.py     plano, índices, transação, junção, agregação
   cli.py        REPL
   server.py     API HTTP + playground
-tests/          146 testes, incluindo queda com kill -9
+tests/          147 testes, incluindo queda com kill -9
 bench/          benchmark contra sqlite3
 ```
 
