@@ -73,6 +73,22 @@ PALAVRAS = {
     "AVG",
     "MIN",
     "MAX",
+    "UNION",
+    "ALL",
+    "EXPLAIN",
+    "ALTER",
+    "ADD",
+    "COLUMN",
+    "RENAME",
+    "TO",
+    "DEFAULT",
+    "FOREIGN",
+    "REFERENCES",
+    "QUERY",
+    "PLAN",
+    "WORK",
+    "TRANSACTION",
+    "VARCHAR",
 }
 
 TIPOS_SQL = {
@@ -241,8 +257,16 @@ class Parser:
         if token.tipo != "WORD":
             raise self.erro("esperava um comando (SELECT, INSERT, ...)")
         palavra = token.valor.upper()
-        if palavra == "SELECT":
-            comando = self.select()
+        if palavra == "EXPLAIN":
+            self.avancar()
+            self.aceitar_palavra("QUERY")
+            self.aceitar_palavra("PLAN")
+            comando = self.select_ou_uniao()
+            comando["explicar"] = True
+        elif palavra == "ALTER":
+            comando = self.alter()
+        elif palavra == "SELECT":
+            comando = self.select_ou_uniao()
         elif palavra == "INSERT":
             comando = self.insert()
         elif palavra == "UPDATE":
@@ -273,6 +297,22 @@ class Parser:
         if self.atual().tipo != "EOF":
             raise self.erro("sobrou texto depois do comando")
         return comando
+
+    def select_ou_uniao(self) -> Dict:
+        """SELECT ... UNION [ALL] SELECT ... — encadeia a esquerda."""
+        esquerda = self.select()
+        while self.aceitar_palavra("UNION"):
+            todos = self.aceitar_palavra("ALL")
+            if not todos:
+                self.aceitar_palavra("DISTINCT")
+            direita = self.select()
+            esquerda = {
+                "tipo": "uniao",
+                "esquerda": esquerda,
+                "direita": direita,
+                "todos": todos,
+            }
+        return esquerda
 
     def select(self) -> Dict:
         self.exigir_palavra("SELECT")
@@ -415,6 +455,16 @@ class Parser:
                     item["alias"] = rotulo
                 return item
 
+        if token.tipo == "PONT" and token.valor == "(" and self.olhar(1).tipo == "WORD" and self.olhar(1).valor.upper() == "SELECT":
+            self.avancar()
+            comando = self.select()
+            self.exigir_pont(")")
+            item = {"tipo": "expr", "expr": {"op": "subconsulta", "comando": comando}}
+            rotulo = self.alias_opcional()
+            if rotulo:
+                item["alias"] = rotulo
+            return item
+
         if token.tipo == "NUMBER" or token.tipo == "STRING":
             valor = self.valor()
             item = {"tipo": "literal", "valor": valor}
@@ -549,7 +599,32 @@ class Parser:
 
         colunas = []
         chave_primaria = None
+        estrangeiras = []
         while True:
+            if self.e_palavra("FOREIGN") or self.e_palavra("PRIMARY"):
+                if self.aceitar_palavra("FOREIGN"):
+                    self.exigir_palavra("KEY")
+                    self.exigir_pont("(")
+                    coluna_fk = self.identificador()
+                    self.exigir_pont(")")
+                    self.exigir_palavra("REFERENCES")
+                    tabela_ref = self.identificador()
+                    self.exigir_pont("(")
+                    coluna_ref = self.identificador()
+                    self.exigir_pont(")")
+                    estrangeiras.append(
+                        {"coluna": coluna_fk, "tabela": tabela_ref, "coluna_ref": coluna_ref}
+                    )
+                else:
+                    self.exigir_palavra("PRIMARY")
+                    self.exigir_palavra("KEY")
+                    self.exigir_pont("(")
+                    chave_primaria = self.identificador()
+                    self.exigir_pont(")")
+                if self.atual().tipo == "PONT" and self.atual().valor == ",":
+                    self.avancar()
+                    continue
+                break
             nome = self.identificador()
             token = self.atual()
             if token.tipo != "WORD" or token.valor.upper() not in TIPOS_SQL:
@@ -562,13 +637,35 @@ class Parser:
                 self.exigir_pont(")")
 
             primaria = False
-            if self.e_palavra("PRIMARY"):
-                self.avancar()
-                self.exigir_palavra("KEY")
-                primaria = True
-                chave_primaria = nome
+            padrao = None
+            obrigatoria = False
+            while True:
+                if self.e_palavra("PRIMARY"):
+                    self.avancar()
+                    self.exigir_palavra("KEY")
+                    primaria = True
+                    chave_primaria = nome
+                    continue
+                if self.aceitar_palavra("NOT"):
+                    self.exigir_palavra("NULL")
+                    obrigatoria = True
+                    continue
+                if self.aceitar_palavra("DEFAULT"):
+                    padrao = self.valor()
+                    continue
+                if self.aceitar_palavra("UNIQUE"):
+                    continue
+                break
 
-            colunas.append({"nome": nome, "tipo_bruto": tipo_bruto, "pk": primaria})
+            colunas.append(
+                {
+                    "nome": nome,
+                    "tipo_bruto": tipo_bruto,
+                    "pk": primaria,
+                    "default": padrao,
+                    "obrigatoria": obrigatoria,
+                }
+            )
             if self.atual().tipo == "PONT" and self.atual().valor == ",":
                 self.avancar()
                 continue
@@ -580,7 +677,59 @@ class Parser:
             "tabela": tabela,
             "colunas": colunas,
             "pk": chave_primaria,
+            "estrangeiras": estrangeiras,
             "se_nao_existir": se_nao_existir,
+        }
+
+    def alter(self) -> Dict:
+        self.exigir_palavra("ALTER")
+        self.exigir_palavra("TABLE")
+        tabela = self.identificador()
+        if self.aceitar_palavra("ADD"):
+            self.aceitar_palavra("COLUMN")
+            nome = self.identificador()
+            token = self.atual()
+            if token.tipo != "WORD" or token.valor.upper() not in TIPOS_SQL:
+                raise self.erro("tipo invalido para a coluna %s" % nome)
+            tipo_bruto = token.valor.upper()
+            self.avancar()
+            if tipo_bruto == "VARCHAR" and self.atual().tipo == "PONT" and self.atual().valor == "(":
+                self.avancar()
+                self.numero_inteiro("VARCHAR")
+                self.exigir_pont(")")
+            padrao = None
+            obrigatoria = False
+            while True:
+                if self.aceitar_palavra("DEFAULT"):
+                    padrao = self.valor()
+                    continue
+                if self.aceitar_palavra("NOT"):
+                    self.exigir_palavra("NULL")
+                    obrigatoria = True
+                    continue
+                break
+            return {
+                "tipo": "alter_add",
+                "tabela": tabela,
+                "coluna": nome,
+                "tipo_bruto": tipo_bruto,
+                "default": padrao,
+                "obrigatoria": obrigatoria,
+            }
+        if self.aceitar_palavra("DROP"):
+            self.aceitar_palavra("COLUMN")
+            return {"tipo": "alter_drop", "tabela": tabela, "coluna": self.identificador()}
+        self.exigir_palavra("RENAME")
+        if self.aceitar_palavra("TO"):
+            return {"tipo": "alter_rename", "tabela": tabela, "novo": self.identificador()}
+        self.aceitar_palavra("COLUMN")
+        antigo = self.identificador()
+        self.exigir_palavra("TO")
+        return {
+            "tipo": "alter_rename_column",
+            "tabela": tabela,
+            "coluna": antigo,
+            "novo": self.identificador(),
         }
 
     def drop(self) -> Dict:
@@ -618,6 +767,11 @@ class Parser:
     def nao(self) -> Dict:
         if self.aceitar_palavra("NOT"):
             return {"op": "not", "valor": self.nao()}
+        if self.aceitar_palavra("EXISTS"):
+            self.exigir_pont("(")
+            comando = self.select()
+            self.exigir_pont(")")
+            return {"op": "exists", "comando": comando}
         return self.comparacao()
 
     def comparacao(self) -> Dict:
@@ -631,8 +785,29 @@ class Parser:
         if self.aceitar_palavra("LIKE"):
             return {"op": "like", "esquerda": esquerda, "direita": self.soma()}
 
+        if self.e_palavra("NOT") and self.olhar(1).tipo == "WORD" and self.olhar(1).valor.upper() in ("IN", "LIKE"):
+            self.avancar()
+            if self.aceitar_palavra("LIKE"):
+                return {"op": "not", "valor": {"op": "like", "esquerda": esquerda, "direita": self.soma()}}
+            self.exigir_palavra("IN")
+            self.exigir_pont("(")
+            if self.e_palavra("SELECT"):
+                subconsulta = self.select()
+                self.exigir_pont(")")
+                return {"op": "not", "valor": {"op": "in", "esquerda": esquerda, "subconsulta": subconsulta}}
+            lista = [self.valor()]
+            while self.atual().tipo == "PONT" and self.atual().valor == ",":
+                self.avancar()
+                lista.append(self.valor())
+            self.exigir_pont(")")
+            return {"op": "not", "valor": {"op": "in", "esquerda": esquerda, "lista": lista}}
+
         if self.aceitar_palavra("IN"):
             self.exigir_pont("(")
+            if self.e_palavra("SELECT"):
+                subconsulta = self.select()
+                self.exigir_pont(")")
+                return {"op": "in", "esquerda": esquerda, "subconsulta": subconsulta}
             lista = [self.valor()]
             while self.atual().tipo == "PONT" and self.atual().valor == ",":
                 self.avancar()
@@ -687,6 +862,10 @@ class Parser:
         token = self.atual()
         if token.tipo == "PONT" and token.valor == "(":
             self.avancar()
+            if self.e_palavra("SELECT"):
+                comando = self.select()
+                self.exigir_pont(")")
+                return {"op": "subconsulta", "comando": comando}
             dentro = self.expressao()
             self.exigir_pont(")")
             return dentro

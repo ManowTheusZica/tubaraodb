@@ -174,7 +174,14 @@ def _prefixo_like(padrao: str) -> Optional[str]:
 
 
 class Database:
-    def __init__(self, caminho, sincronizar: bool = True, travar: bool = True):
+    def __init__(
+        self,
+        caminho,
+        sincronizar: bool = True,
+        travar: bool = True,
+        somente_leitura: bool = False,
+    ):
+        self.somente_leitura = bool(somente_leitura)
         self.caminho = Path(caminho)
         chave = str(self.caminho.resolve())
         with _guarda_abertos:
@@ -184,7 +191,7 @@ class Database:
 
         self.pager = Pager(self.caminho)
         if travar:
-            self._trava_processo = self._travar_arquivo()
+            self._trava_processo = self._travar_arquivo(compartilhada=self.somente_leitura)
 
         self.wal = WAL(str(self.caminho) + "-wal", self.pager.page_size, sincronizar)
         self.paginas_recuperadas = self.wal.recuperar(self.pager)
@@ -202,18 +209,20 @@ class Database:
 
     # ------------------------------------------------------------------ lock
 
-    def _travar_arquivo(self):
-        """Trava exclusiva de processo: dois engines no mesmo arquivo corrompem.
+    def _travar_arquivo(self, compartilhada: bool = False):
+        """Trava de processo (advisory, flock).
 
-        E' advisory (flock) e vale para qualquer outro processo que use a mesma
-        API. Nao substitui transacao: so' impede que o segundo escritor entre.
+        Escritor pega LOCK_EX (um por arquivo); leitor pega LOCK_SH, entao varios
+        leitores convivem entre si e com o escritor entre commits. Nao e' MVCC:
+        o leitor ve o estado do ultimo commit, nao um retrato do inicio da query.
         """
         try:
             import fcntl
         except ImportError:  # pragma: no cover - Windows
             return None
         try:
-            fcntl.flock(self.pager.arquivo.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            modo = fcntl.LOCK_SH if compartilhada else fcntl.LOCK_EX
+            fcntl.flock(self.pager.arquivo.fileno(), modo | fcntl.LOCK_NB)
             return fcntl
         except OSError:
             raise ErroSQL("banco em uso por outro processo: %s" % self.caminho)
@@ -516,15 +525,22 @@ class Database:
 
     # -------------------------------------------------------------- expressoes
 
-    @staticmethod
-    def _coluna_do_nome(nome: str, linha: Dict, meta: Optional[Dict]) -> Any:
+    def _coluna_do_nome(self, nome: str, linha: Dict, meta: Optional[Dict]) -> Any:
         if nome in linha:
             return linha[nome]
+        if "." in nome:
+            for externa in reversed(getattr(self, "_pilha_externa", [])):
+                if nome in externa:
+                    return externa[nome]
         curto = nome.split(".")[-1]
         if curto in linha:
             return linha[curto]
         if meta is not None and curto in [c["nome"] for c in meta["colunas"]]:
             return linha.get(curto)
+        # subconsulta correlacionada: procura na linha da consulta de fora
+        for externa in reversed(getattr(self, "_pilha_externa", [])):
+            if curto in externa:
+                return externa[curto]
         raise ErroSQL("coluna '%s' nao existe" % nome)
 
     def _valor(self, expr: Dict, linha: Dict, meta: Optional[Dict]) -> Any:
@@ -556,7 +572,14 @@ class Database:
             return bool(_padrao_like(str(padrao)).match(str(alvo)))
         if op == "in":
             alvo = self._valor(expr["esquerda"], linha, meta)
+            if "subconsulta" in expr:
+                return alvo in self._valores_subconsulta(expr["subconsulta"], linha)
             return alvo in expr["lista"]
+        if op == "exists":
+            return len(self._valores_subconsulta(expr["comando"], linha)) > 0
+        if op == "subconsulta":
+            valores = self._valores_subconsulta(expr["comando"], linha)
+            return valores[0] if valores else None
         if op == "cmp":
             return self._comparar(
                 expr["operador"],
@@ -627,6 +650,9 @@ class Database:
         if tipo == "rollback":
             return self._desfazer()
 
+        if self.somente_leitura and tipo not in ("select", "uniao"):
+            raise ErroSQL("banco aberto em modo somente leitura")
+
         try:
             if tipo == "create":
                 resultado = self._create(comando)
@@ -639,7 +665,17 @@ class Database:
             elif tipo == "insert":
                 resultado = self._insert(comando)
             elif tipo == "select":
-                resultado = self._select(comando)
+                resultado = self._explain(comando) if comando.get("explicar") else self._select(comando)
+            elif tipo == "uniao":
+                resultado = self._uniao(comando)
+            elif tipo == "alter_add":
+                resultado = self._alter_add(comando)
+            elif tipo == "alter_drop":
+                resultado = self._alter_drop(comando)
+            elif tipo == "alter_rename":
+                resultado = self._alter_rename(comando)
+            elif tipo == "alter_rename_column":
+                resultado = self._alter_rename_column(comando)
             elif tipo == "update":
                 resultado = self._update(comando)
             elif tipo == "delete":
@@ -659,6 +695,158 @@ class Database:
             self._commit()
         return resultado
 
+    # ------------------------------------------------------- integridade / alter
+
+    def _valores_da_coluna(self, tabela_nome: str, coluna: str) -> set:
+        meta = self._meta(tabela_nome)
+        valores = set()
+        for _rid, linha in self._tabela(meta["nome"]).registros():
+            valores.add(linha.get(coluna))
+        return valores
+
+    def _checar_estrangeiras(self, meta: Dict, linha: Dict) -> None:
+        for fk in meta.get("estrangeiras") or []:
+            valor = linha.get(fk["coluna"])
+            if valor is None:
+                continue
+            if valor not in self._valores_da_coluna(fk["tabela"], fk["coluna_ref"]):
+                raise ErroSQL(
+                    "chave estrangeira violada: %s.%s = %r nao existe em %s.%s"
+                    % (meta["nome"], fk["coluna"], valor, fk["tabela"], fk["coluna_ref"])
+                )
+
+    def _checar_referencias(self, meta: Dict, linha: Dict) -> None:
+        """Impede DELETE/UPDATE que deixaria filho apontando para nada."""
+        for nome_filho in self.catalogo.tabelas():
+            filho = self._meta(nome_filho)
+            for fk in filho.get("estrangeiras") or []:
+                if fk["tabela"] != meta["nome"]:
+                    continue
+                alvo = linha.get(fk["coluna_ref"])
+                if alvo is None:
+                    continue
+                for _rid, filho_linha in self._tabela(filho["nome"]).registros():
+                    if filho_linha.get(fk["coluna"]) == alvo:
+                        raise ErroSQL(
+                            "chave estrangeira: %s.%s ainda aponta para %s.%s = %r"
+                            % (filho["nome"], fk["coluna"], meta["nome"], fk["coluna_ref"], alvo)
+                        )
+
+    def _reconstruir_indices(self, meta: Dict) -> None:
+        tabela = self._tabela(meta["nome"])
+        for info in self._indices(meta):
+            arvore, raiz = ArvoreB.criar(self.pager, self.sujos)
+            info["raiz"] = raiz
+            for rid, linha in tabela.registros():
+                valor = linha.get(info["coluna"])
+                if valor is None:
+                    continue
+                arvore.inserir(self._chave(meta, info, valor, rid), rid)
+        self.catalogo.marcar_sujo()
+
+    def _alter_add(self, comando: Dict) -> Resultado:
+        meta = self._meta(comando["tabela"])
+        coluna = comando["coluna"]
+        if coluna in self._colunas(meta):
+            raise ErroSQL("coluna '%s' ja existe em %s" % (coluna, meta["nome"]))
+        tipo_bruto = comando["tipo_bruto"]
+        if tipo_bruto not in TIPOS_NORMALIZADOS:
+            raise ErroSQL("tipo %s nao suportado" % tipo_bruto)
+        padrao = comando.get("default")
+        if comando.get("obrigatoria") and padrao is None:
+            raise ErroSQL("coluna NOT NULL precisa de DEFAULT quando a tabela tem dados")
+
+        meta["colunas"].append(
+            {
+                "nome": coluna,
+                "tipo_bruto": tipo_bruto,
+                "tipo": TIPOS_NORMALIZADOS[tipo_bruto],
+                "pk": False,
+                "default": padrao,
+                "obrigatoria": bool(comando.get("obrigatoria")),
+            }
+        )
+        self._tabelas.pop(meta["nome"], None)
+        tabela = self._tabela(meta["nome"])
+        linhas = [(rid, dict(linha)) for rid, linha in tabela.registros()]
+        for rid, _linha in linhas:
+            tabela.remover(rid)
+        for _rid, linha in linhas:
+            linha[coluna] = padrao
+            tabela.inserir(linha)
+        self._reconstruir_indices(meta)
+        self.catalogo.marcar_sujo()
+        return Resultado(
+            mensagem="coluna %s adicionada em %s (%d linha(s))"
+            % (coluna, meta["nome"], len(linhas))
+        )
+
+    def _alter_drop(self, comando: Dict) -> Resultado:
+        meta = self._meta(comando["tabela"])
+        coluna = comando["coluna"]
+        if coluna not in self._colunas(meta):
+            raise ErroSQL("coluna '%s' nao existe em %s" % (coluna, meta["nome"]))
+        if coluna == meta.get("pk"):
+            raise ErroSQL("nao da para remover a coluna da chave primaria")
+        meta["colunas"] = [c for c in meta["colunas"] if c["nome"] != coluna]
+        meta["indices"] = [i for i in self._indices(meta) if i["coluna"] != coluna]
+        meta["estrangeiras"] = [
+            fk for fk in (meta.get("estrangeiras") or []) if fk["coluna"] != coluna
+        ]
+        self._tabelas.pop(meta["nome"], None)
+        tabela = self._tabela(meta["nome"])
+        linhas = [(rid, dict(linha)) for rid, linha in tabela.registros()]
+        for rid, _linha in linhas:
+            tabela.remover(rid)
+        for _rid, linha in linhas:
+            linha.pop(coluna, None)
+            for ausente in self._colunas(meta):
+                linha.pop(ausente, None) if False else None
+            tabela.inserir(linha)
+        self._reconstruir_indices(meta)
+        self.catalogo.marcar_sujo()
+        return Resultado(mensagem="coluna %s removida de %s" % (coluna, meta["nome"]))
+
+    def _alter_rename(self, comando: Dict) -> Resultado:
+        meta = self._meta(comando["tabela"])
+        novo = comando["novo"].lower()
+        if self.catalogo.tabela(novo):
+            raise ErroSQL("tabela '%s' ja existe" % novo)
+        self.catalogo.dados["tabelas"][novo] = meta
+        del self.catalogo.dados["tabelas"][meta["nome"]]
+        meta["nome"] = novo
+        self._tabelas.pop(comando["tabela"], None)
+        self.catalogo.marcar_sujo()
+        return Resultado(mensagem="tabela renomeada para %s" % novo)
+
+    def _alter_rename_column(self, comando: Dict) -> Resultado:
+        meta = self._meta(comando["tabela"])
+        antigo = comando["coluna"]
+        novo = comando["novo"]
+        if antigo not in self._colunas(meta):
+            raise ErroSQL("coluna '%s' nao existe em %s" % (antigo, meta["nome"]))
+        if novo in self._colunas(meta):
+            raise ErroSQL("coluna '%s' ja existe" % novo)
+        for coluna in meta["colunas"]:
+            if coluna["nome"] == antigo:
+                coluna["nome"] = novo
+        if meta.get("pk") == antigo:
+            meta["pk"] = novo
+        for info in self._indices(meta):
+            if info["coluna"] == antigo:
+                info["coluna"] = novo
+        self._tabelas.pop(meta["nome"], None)
+        tabela = self._tabela(meta["nome"])
+        linhas = [(rid, dict(linha)) for rid, linha in tabela.registros()]
+        for rid, _linha in linhas:
+            tabela.remover(rid)
+        for _rid, linha in linhas:
+            # o codec ja' nasceu com o nome novo, entao a linha vem renomeada
+            tabela.inserir(linha)
+        self._reconstruir_indices(meta)
+        self.catalogo.marcar_sujo()
+        return Resultado(mensagem="coluna %s renomeada para %s" % (antigo, novo))
+
     # ------------------------------------------------------------ DDL e DML
 
     def _create(self, comando: Dict) -> Resultado:
@@ -673,6 +861,8 @@ class Database:
                     "tipo_bruto": tipo_bruto,
                     "tipo": TIPOS_NORMALIZADOS[tipo_bruto],
                     "pk": bool(coluna.get("pk")),
+                    "default": coluna.get("default"),
+                    "obrigatoria": bool(coluna.get("obrigatoria")),
                 }
             )
         if comando.get("se_nao_existir") and self.catalogo.tabela(comando["tabela"]):
@@ -682,6 +872,9 @@ class Database:
             meta = self.catalogo.criar_tabela(comando["tabela"], colunas, comando.get("pk"))
         except CatalogError as exc:
             raise ErroSQL(str(exc))
+
+        meta["estrangeiras"] = list(comando.get("estrangeiras") or [])
+        self.catalogo.marcar_sujo()
 
         if meta.get("pk"):
             arvore, raiz = ArvoreB.criar(self.pager, self.sujos)
@@ -789,8 +982,16 @@ class Database:
                     )
                 linha = dict(zip(colunas, valores))
 
+            for coluna_meta in meta["colunas"]:
+                nome = coluna_meta["nome"]
+                if nome not in linha or linha[nome] is None:
+                    if coluna_meta.get("default") is not None:
+                        linha[nome] = coluna_meta["default"]
+                    elif coluna_meta.get("obrigatoria") and nome not in linha:
+                        raise ErroSQL("coluna '%s' e' NOT NULL" % nome)
             linha = self._coagir(meta, linha)
             self._checar_unico(meta, linha)
+            self._checar_estrangeiras(meta, linha)
             try:
                 rid = tabela.inserir(linha)
             except PaginaCheia as exc:
@@ -947,14 +1148,120 @@ class Database:
             if "." in nome:
                 alias, curto = nome.split(".", 1)
                 if alias not in mapa or curto not in mapa[alias]:
+                    # subconsulta correlacionada: a coluna pode ser da consulta de fora
+                    if getattr(self, "_pilha_externa", None):
+                        return
                     raise ErroSQL("coluna '%s' nao existe" % nome)
             else:
                 if not any(nome in colunas for colunas in mapa.values()):
+                    if getattr(self, "_pilha_externa", None):
+                        return
                     raise ErroSQL("coluna '%s' nao existe" % nome)
             return
         for chave in ("esquerda", "direita", "valor", "argumento"):
             if isinstance(expr.get(chave), dict):
                 self._validar_colunas(expr[chave], mapa)
+
+    def _valores_subconsulta(self, comando: Dict, linha_externa: Dict) -> List:
+        """Roda o SELECT interno e devolve a primeira coluna de cada linha."""
+        pilha = getattr(self, "_pilha_externa", None)
+        if pilha is None:
+            pilha = self._pilha_externa = []
+        pilha.append(linha_externa)
+        try:
+            resultado = self._select(comando)
+        finally:
+            pilha.pop()
+        if not resultado.colunas:
+            return []
+        chave = resultado.colunas[0]
+        return [linha.get(chave) for linha in resultado.linhas]
+
+    def _uniao(self, comando: Dict) -> Resultado:
+        esquerda = (
+            self._uniao(comando["esquerda"])
+            if comando["esquerda"]["tipo"] == "uniao"
+            else self._select(comando["esquerda"])
+        )
+        direita = (
+            self._uniao(comando["direita"])
+            if comando["direita"]["tipo"] == "uniao"
+            else self._select(comando["direita"])
+        )
+        if len(esquerda.colunas) != len(direita.colunas):
+            raise ErroSQL(
+                "UNION espera o mesmo numero de colunas: %d e %d"
+                % (len(esquerda.colunas), len(direita.colunas))
+            )
+        linhas = list(esquerda.linhas) + list(direita.linhas)
+        if not comando.get("todos"):
+            vistos = set()
+            unicas = []
+            for linha in linhas:
+                chave = tuple(linha.get(nome) for nome in esquerda.colunas)
+                if chave in vistos:
+                    continue
+                vistos.add(chave)
+                unicas.append(linha)
+            linhas = unicas
+        return Resultado(
+            colunas=esquerda.colunas,
+            linhas=linhas,
+            mensagem="%d linha(s) na uniao" % len(linhas),
+        )
+
+    def _explain(self, comando: Dict) -> Resultado:
+        colunas = ["passo", "tabela", "acesso", "indice", "linhas", "detalhe"]
+        linhas = []
+        passo = 1
+        tabelas = [(comando.get("alias") or comando["tabela"], comando["tabela"])]
+        for juncao in comando.get("joins") or []:
+            tabelas.append((juncao.get("alias") or juncao["tabela"], juncao["tabela"]))
+        for alias, nome in tabelas:
+            meta = self._meta(nome)
+            acesso = "SCAN"
+            indice = None
+            detalhe = "varredura sequencial do heap"
+            if comando.get("onde") is not None:
+                rids = self._plano_like(meta, comando["onde"])
+                if rids is not None:
+                    acesso, detalhe = "INDEX RANGE", "LIKE com prefixo literal"
+                    indice = self._nome_indice_por_coluna(meta, comando["onde"])
+                else:
+                    rids = self._plano(meta, comando["onde"])
+                    if rids is not None:
+                        acesso, detalhe = "INDEX SEEK", "predicado de igualdade ou faixa"
+                        indice = self._nome_indice_por_coluna(meta, comando["onde"])
+            total = sum(1 for _ in self._tabela(meta["nome"]).registros())
+            if comando.get("joins"):
+                detalhe += " + nested loop join"
+            if comando.get("grupo"):
+                detalhe += " + agrupamento em memoria"
+            if comando.get("ordem"):
+                detalhe += " + ordenacao"
+            linhas.append(
+                {
+                    "passo": passo,
+                    "tabela": alias,
+                    "acesso": acesso,
+                    "indice": indice,
+                    "linhas": total,
+                    "detalhe": detalhe,
+                }
+            )
+            passo += 1
+        return Resultado(colunas=colunas, linhas=linhas, mensagem="plano calculado")
+
+    def _nome_indice_por_coluna(self, meta: Dict, expr: Dict) -> Optional[str]:
+        nome = None
+        if expr.get("op") in ("cmp", "like", "in"):
+            lado = expr.get("esquerda") or {}
+            if lado.get("op") == "col":
+                nome = lado.get("nome", "").split(".")[-1]
+        for info in self._indices(meta):
+            if info["coluna"] == nome:
+                return info["nome"]
+        return None
 
     def _select(self, comando: Dict) -> Resultado:
         meta = self._meta(comando["tabela"])
@@ -1080,6 +1387,8 @@ class Database:
                         nova[rotulo] = self._coluna_do_nome(item["nome"], linha, meta)
                     elif item.get("tipo") == "literal":
                         nova[rotulo] = item.get("valor")
+                    elif item.get("tipo") == "expr":
+                        nova[rotulo] = self._valor(item["expr"], linha, meta)
                     else:
                         nova[rotulo] = None
                 saida.append(nova)
@@ -1164,6 +1473,7 @@ class Database:
                 if self._valor(comando["onde"], linha, meta)
             ]
         for rid, linha in alvos:
+            self._checar_referencias(meta, linha)
             self._remover_indices(meta, linha, rid)
             tabela.remover(rid)
         self.catalogo.marcar_sujo()

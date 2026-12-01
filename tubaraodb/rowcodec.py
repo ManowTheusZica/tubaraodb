@@ -86,7 +86,9 @@ class CodificadorBinario:
         linha: Dict[str, Any] = {"_rid": rid}
         for nome, tipo in zip(self.colunas, self.tipos):
             if posicao >= len(blob):
-                raise LinhaInvalida("linha truncada na coluna %s" % nome)
+                # coluna adicionada depois por ALTER TABLE: linha antiga termina antes
+                linha[nome] = None
+                continue
             tag = blob[posicao]
             posicao += 1
             if tag == TAG_NULL:

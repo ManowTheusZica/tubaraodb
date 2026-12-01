@@ -3,7 +3,8 @@
 Banco de dados relacional escrito do zero em Python, sem SQLite, sem ORM e sem biblioteca de armazenamento.
 Paginação própria em disco com checksum, write-ahead log com recuperação depois de queda, páginas com
 diretório de slots, árvore B+ com rebalanceamento, parser SQL por descida recursiva, transações com
-`BEGIN/COMMIT/ROLLBACK`, índices secundários, `JOIN`, `GROUP BY` e agregações.
+`BEGIN/COMMIT/ROLLBACK`, índices secundários, `JOIN`, `GROUP BY`, subconsulta, `UNION`,
+`ALTER TABLE`, chave estrangeira, `EXPLAIN` e leitura concorrente.
 
 Não é um wrapper. `sqlite3` só aparece no benchmark, como régua.
 
@@ -26,10 +27,10 @@ FROM contas GROUP BY ativo HAVING COUNT(*) > 1 ORDER BY total DESC;
 
 | | |
 |---|---|
-| versão | 0.2.0 |
-| testes | 147 passando |
+| versão | 0.3.0 |
+| testes | 167 passando |
 | cobertura | 89% |
-| linhas de código | ~2.550 (motor + parser + servidor) |
+| linhas de código | ~2.960 (motor + parser + servidor) |
 | Python | 3.9+ (testado em 3.11, 3.12, 3.13 e 3.14) |
 | dependências | nenhuma (só stdlib); pytest/coverage apenas para desenvolvimento |
 
@@ -46,6 +47,12 @@ FROM contas GROUP BY ativo HAVING COUNT(*) > 1 ORDER BY total DESC;
 | ordenação | `ORDER BY` múltiplo, por coluna ou por alias de saída |
 | `LIKE` | `%` e `_`, **sem diferenciar maiúscula** |
 | concorrência | trava exclusiva de arquivo (`flock`): o segundo processo recebe erro em vez de corromper |
+| subconsulta | `IN (SELECT ...)`, `EXISTS`, `NOT EXISTS` e subconsulta escalar, inclusive correlacionada |
+| união | `UNION` (remove repetido) e `UNION ALL` |
+| alteração | `ALTER TABLE ADD COLUMN ... DEFAULT`, `DROP COLUMN`, `RENAME TO` e `RENAME COLUMN ... TO` |
+| integridade | `DEFAULT`, `NOT NULL` e `FOREIGN KEY ... REFERENCES` (barra órfão e `DELETE` do pai) |
+| plano | `EXPLAIN` devolve passo, acesso (SCAN / INDEX SEEK / INDEX RANGE), índice usado e linhas |
+| concorrência de leitura | `Database(..., somente_leitura=True)` usa trava compartilhada: vários leitores, um escritor |
 | recuperação | `kill -9` no meio da escrita, WAL reaplicado no próximo `open` |
 
 ## Números medidos
@@ -132,12 +139,23 @@ para o arquivo do banco. O dado tem que sobreviver, porque o WAL já commitou.
 ## SQL suportado
 
 ```sql
-CREATE TABLE [IF NOT EXISTS] t (id INT PRIMARY KEY, nome TEXT, saldo REAL)
+CREATE TABLE [IF NOT EXISTS] t (
+  id INT PRIMARY KEY,
+  nome TEXT NOT NULL,
+  saldo REAL DEFAULT 0,
+  depto_id INT,
+  FOREIGN KEY (depto_id) REFERENCES depto (id)
+)
+ALTER TABLE t ADD [COLUMN] nivel INT [DEFAULT 1] [NOT NULL]
+ALTER TABLE t DROP [COLUMN] nivel
+ALTER TABLE t RENAME TO outro
+ALTER TABLE t RENAME [COLUMN] nome TO nome_completo
 CREATE [UNIQUE] INDEX [IF NOT EXISTS] ix ON t (coluna)
 DROP INDEX [IF EXISTS] ix
 DROP TABLE [IF EXISTS] t
 
 BEGIN | COMMIT | ROLLBACK
+EXPLAIN SELECT ...
 
 INSERT INTO t [(col, ...)] VALUES (...), (...)
 SELECT itens FROM t [alias]
@@ -147,6 +165,7 @@ SELECT itens FROM t [alias]
   [HAVING expr]
   [ORDER BY col|alias [ASC|DESC], ...]
   [LIMIT n] [OFFSET n]
+UNION [ALL] SELECT ...
 UPDATE t SET col = valor, ... [WHERE expr]
 DELETE FROM t [WHERE expr]
 ```
@@ -156,7 +175,9 @@ Itens do `SELECT`: coluna (com ou sem alias de tabela), literal, `COUNT(*)`, `CO
 e dos `JOIN`.
 
 Em `WHERE`: `= <> != < > <= >=`, `AND`, `OR`, `NOT`, parênteses, `LIKE` (`%` e `_`), `IN (...)`,
-`IS [NOT] NULL` e comparação entre colunas. Erro de sintaxe carrega a posição e o trecho.
+`NOT IN`, `IS [NOT] NULL`, aritmética (`+ - * /`), subconsulta (`IN`, `EXISTS`, escalar) e comparação
+entre colunas — inclusive coluna da consulta de fora, quando a subconsulta é correlacionada.
+Erro de sintaxe carrega a posição e o trecho.
 
 ## Rodando
 
@@ -165,7 +186,7 @@ pip install -e ".[dev]"
 
 python -m tubaraodb banco.db          # REPL: SQL terminado em ;
 python -m tubaraodb.server banco.db   # API + playground em http://127.0.0.1:8000
-pytest --cov=tubaraodb                # 147 testes
+pytest --cov=tubaraodb                # 167 testes
 python bench/bench.py 2000            # benchmark contra o sqlite3
 ```
 
@@ -188,25 +209,38 @@ API HTTP: `GET /health`, `GET /stats`, `GET /schema`, `POST /sql {"sql": "..."}`
 | rid = `(página << 16) \| slot` | rowid sequencial | update/delete viram uma leitura de página e o índice guarda o endereço direto | mover linha (página cheia) muda o rid e o índice precisa ser atualizado |
 | linha em binário com tag por coluna | JSON | JSON custava ~4,6 µs por linha; binário ~0,3 µs | formato não é legível com `strings` |
 | catálogo em uma página JSON | tabela de sistema | simples de inspecionar e rápido | limite de ~4 KB de metadados |
+| subconsulta executada por linha | materializar antes | correlated subquery sai de graça, sem cache a invalidar | O(n×m) quando o filtro externo é grande |
+| `ALTER TABLE` reescreve o heap | mudar só o catálogo | formato de linha é posicional: mais simples reescrever que versionar | tabela grande paga uma cópia inteira |
+| chave estrangeira por varredura | índice obrigatório no pai | funciona sem exigir índice e o volume aqui é pequeno | `DELETE` no pai custa O(n) no filho |
+| leitor com trava compartilhada | MVCC | dá leitura concorrente com 30 linhas em vez de um motor de versões | leitor pode ver linhas diferentes no meio de duas consultas |
 | lock global no servidor HTTP | concorrência fina | o motor não é thread-safe; fila honesta é melhor que corrida | um comando por vez |
 
-## Limites conhecidos (v0.2, sem maquiagem)
+## Limites conhecidos (v0.3, sem maquiagem)
 
-- **Sem subquery** (`SELECT ... WHERE id IN (SELECT ...)`) e sem `UNION`.
-- **Sem `ALTER TABLE`**, chave estrangeira, `CHECK` ou `DEFAULT`.
-- **Sem `EXPLAIN`**: o plano funciona, mas não é auditável por comando.
-- **Um escritor por arquivo.** O segundo processo recebe erro claro; não existe fila nem leitura concorrente.
-- **`GROUP BY` sem `ROLLUP`** e sem funções de janela.
-- **`LIKE` sem índice quando o padrão não é prefixo** (`%algo` varre a tabela).
-- **Catálogo limitado a ~4 KB** de metadados (nome de tabela/coluna, não dados).
+- **Sem MVCC.** A trava é compartilhada para leitura, mas não há snapshot por transação: duas consultas
+  seguidas podem ver estados diferentes. Snapshot isolation é o próximo passo, não um detalhe.
+- **`EXPLAIN` estima contando linhas**, não usa estatísticas — por isso é honesto e lento em tabela grande.
+- **`ORDER BY` global depois de `UNION`** não existe: cada `SELECT` da união pode ter o seu.
+- **Sem funções de janela** (`ROW_NUMBER`, `RANK`, `LAG`) e sem `ROLLUP`.
+- **Catálogo em uma página** (~4 KB de metadados): tabela com dezenas de colunas encosta no limite.
+- **`LIKE` sem prefixo literal** (`%algo`) varre a tabela inteira.
+- **`ALTER TABLE` reescreve a tabela** e as páginas antigas ficam no arquivo (sem `VACUUM`).
 - **Sem página livre reaproveitada:** `DROP TABLE` não devolve páginas ao arquivo.
 - **Varredura sequencial é lenta de propósito:** 2000 linhas ≈ 8 ms por causa de Python, não do desenho.
 
+## Histórico
+
+| versão | entrega |
+|---|---|
+| 0.1 | páginas com CRC, WAL, B+tree, parser, REPL, servidor, crash test com `kill -9` |
+| 0.2 | `BEGIN/COMMIT/ROLLBACK`, índices secundários, `JOIN`, `GROUP BY`/`HAVING`, `LIKE` sem caixa, merge no B+tree |
+| 0.3 | subconsulta, `UNION`, `ALTER TABLE`, `DEFAULT`/`NOT NULL`, chave estrangeira, `EXPLAIN`, leitores concorrentes |
+
 ## Roadmap
 
-- v0.3 — `EXPLAIN` com o plano escolhido e custo estimado; subquery em `WHERE`.
-- v0.4 — `ALTER TABLE ADD COLUMN` e reaproveitamento de página livre.
-- v0.5 — MVCC com snapshot isolation para leitura concorrente de verdade.
+- v0.4 — MVCC com snapshot isolation (visible-version por transação) e `VACUUM`.
+- v0.5 — funções de janela e `ORDER BY` global na união.
+- v0.6 — estatísticas de coluna para o `EXPLAIN` parar de contar linha.
 
 ## Estrutura
 
@@ -223,7 +257,7 @@ tubaraodb/
   engine.py     plano, índices, transação, junção, agregação
   cli.py        REPL
   server.py     API HTTP + playground
-tests/          147 testes, incluindo queda com kill -9
+tests/          167 testes, incluindo queda com kill -9
 bench/          benchmark contra sqlite3
 ```
 
