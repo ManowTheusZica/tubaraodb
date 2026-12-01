@@ -50,6 +50,8 @@ PALAVRAS = {
     "IS",
     "LIKE",
     "IN",
+    "IF",
+    "EXISTS",
     "TRUE",
     "FALSE",
 }
@@ -372,6 +374,11 @@ class Parser:
     def create(self) -> Dict:
         self.exigir_palavra("CREATE")
         self.exigir_palavra("TABLE")
+        se_nao_existir = False
+        if self.aceitar_palavra("IF"):
+            self.exigir_palavra("NOT")
+            self.exigir_palavra("EXISTS")
+            se_nao_existir = True
         tabela = self.identificador()
         self.exigir_pont("(")
 
@@ -403,12 +410,22 @@ class Parser:
             break
 
         self.exigir_pont(")")
-        return {"tipo": "create", "tabela": tabela, "colunas": colunas, "pk": chave_primaria}
+        return {
+            "tipo": "create",
+            "tabela": tabela,
+            "colunas": colunas,
+            "pk": chave_primaria,
+            "se_nao_existir": se_nao_existir,
+        }
 
     def drop(self) -> Dict:
         self.exigir_palavra("DROP")
         self.exigir_palavra("TABLE")
-        return {"tipo": "drop", "tabela": self.identificador()}
+        se_existir = False
+        if self.aceitar_palavra("IF"):
+            self.exigir_palavra("EXISTS")
+            se_existir = True
+        return {"tipo": "drop", "tabela": self.identificador(), "se_existir": se_existir}
 
     # ----------------------------------------------------------- expressoes
 
@@ -508,6 +525,59 @@ class Parser:
                 self.avancar()
                 return None
         raise self.erro("esperava um valor literal")
+
+
+def dividir_comandos(sql: str) -> List[str]:
+    """Separa varios comandos por ';' respeitando strings e comentarios.
+
+    `split(';')` ingenuo quebra em `WHERE nome = 'a;b'`. Aqui o estado de string
+    e de comentario e' rastreado caractere por caractere.
+    """
+    comandos: List[str] = []
+    atual: List[str] = []
+    dentro_string = False
+    dentro_comentario = False
+    i = 0
+    while i < len(sql):
+        caractere = sql[i]
+        if dentro_comentario:
+            if caractere == "\n":
+                dentro_comentario = False
+                atual.append(caractere)
+            i += 1
+            continue
+        if dentro_string:
+            atual.append(caractere)
+            if caractere == "'":
+                if i + 1 < len(sql) and sql[i + 1] == "'":
+                    atual.append("'")
+                    i += 2
+                    continue
+                dentro_string = False
+            i += 1
+            continue
+        if caractere == "'":
+            dentro_string = True
+            atual.append(caractere)
+            i += 1
+            continue
+        if caractere == "-" and i + 1 < len(sql) and sql[i + 1] == "-":
+            dentro_comentario = True
+            i += 2
+            continue
+        if caractere == ";":
+            pedaco = "".join(atual).strip()
+            if pedaco:
+                comandos.append(pedaco)
+            atual = []
+            i += 1
+            continue
+        atual.append(caractere)
+        i += 1
+    resto = "".join(atual).strip()
+    if resto:
+        comandos.append(resto)
+    return comandos
 
 
 def parse(sql: str) -> Dict:

@@ -18,7 +18,7 @@ import sys
 from typing import List, Optional
 
 from .engine import Database, ErroSQL
-from .parser import ErroSintaxe
+from .parser import ErroSintaxe, dividir_comandos
 
 LARGURA_MAX = 40
 
@@ -144,9 +144,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                 continue
             buffer += linha + "\n"
             if ";" in linha:
-                for pedaco in buffer.split(";"):
-                    if pedaco.strip():
-                        _executar(db, pedaco)
+                for pedaco in dividir_comandos(buffer):
+                    _executar(db, pedaco)
                 buffer = ""
     except KeyboardInterrupt:
         print()

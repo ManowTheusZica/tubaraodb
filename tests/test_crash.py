@@ -26,8 +26,14 @@ def test_kill_9_no_meio_da_escrita(tmp_path, rodada):
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
     )
+    marcador = Path(str(caminho) + ".pronto")
+    limite = time.time() + 20
+    while not marcador.exists() and time.time() < limite:
+        time.sleep(0.02)
+    assert marcador.exists(), "o worker nao chegou a criar a tabela"
+
     try:
-        time.sleep(0.4 + random.random() * 0.6)
+        time.sleep(0.05 + random.random() * 0.45)
     finally:
         processo.send_signal(signal.SIGKILL)
         processo.wait(timeout=10)

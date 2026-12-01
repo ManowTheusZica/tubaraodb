@@ -275,3 +275,11 @@ def test_indice_reabre_com_o_banco(tmp_path):
     assert banco.execute("SELECT * FROM t WHERE id = 399").linhas[0]["nome"] == "n399"
     assert len(banco.execute("SELECT * FROM t").linhas) == 400
     banco.fechar()
+
+
+def test_if_not_exists_e_if_exists(db):
+    db.execute("CREATE TABLE IF NOT EXISTS contas (id INT PRIMARY KEY)")
+    assert db.execute("SELECT * FROM contas").linhas == []
+    db.execute("DROP TABLE IF EXISTS nada")
+    with pytest.raises(ErroSQL):
+        db.execute("DROP TABLE nada")

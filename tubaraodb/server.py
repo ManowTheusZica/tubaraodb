@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Optional, Tuple
 
 from .engine import Database, ErroSQL
-from .parser import ErroSintaxe
+from .parser import ErroSintaxe, dividir_comandos
 from .version import __version__
 
 AQUI = Path(__file__).resolve().parent
@@ -105,9 +105,14 @@ def criar_handler(estado: Estado):
                 self._json(400, {"erro": "campo 'sql' vazio"})
                 return
 
+            comandos = dividir_comandos(sql)
+            if not comandos:
+                self._json(400, {"erro": "nenhum comando encontrado"})
+                return
+
             try:
                 with estado.trava:
-                    resultado = estado.db.execute(sql)
+                    resultados = [estado.db.execute(comando) for comando in comandos]
             except (ErroSQL, ErroSintaxe) as exc:
                 self._json(400, {"erro": str(exc)})
                 return
@@ -115,7 +120,9 @@ def criar_handler(estado: Estado):
                 self._json(500, {"erro": "erro interno: %s" % exc})
                 return
 
-            self._json(200, resultado.para_dict())
+            corpo = resultados[-1].para_dict()
+            corpo["executed"] = len(resultados)
+            self._json(200, corpo)
 
     return Handler
 

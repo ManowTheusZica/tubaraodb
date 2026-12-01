@@ -111,3 +111,16 @@ def test_json_invalido_vira_400(servidor):
     with pytest.raises(urllib.error.HTTPError) as excinfo:
         urllib.request.urlopen(pedido, timeout=5)
     assert excinfo.value.code == 400
+
+
+def test_multiplos_comandos_numa_requisicao(servidor):
+    base, _estado = servidor
+    sql = (
+        "CREATE TABLE t (id INT PRIMARY KEY, nome TEXT);"
+        "INSERT INTO t VALUES (1, 'Ana');"
+        "SELECT * FROM t"
+    )
+    codigo, corpo = _post(base, sql)
+    assert codigo == 200
+    assert corpo["executed"] == 3
+    assert corpo["rows"][0]["nome"] == "Ana"

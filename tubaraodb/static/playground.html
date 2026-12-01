@@ -82,7 +82,7 @@
         <button class="principal" id="executar">Executar ⏎</button>
       </div>
     </div>
-    <textarea id="editor" spellcheck="false">CREATE TABLE contas (id INT PRIMARY KEY, nome TEXT, saldo REAL, ativo BOOL);
+    <textarea id="editor" spellcheck="false">CREATE TABLE IF NOT EXISTS contas (id INT PRIMARY KEY, nome TEXT, saldo REAL, ativo BOOL);
 
 INSERT INTO contas VALUES (1, 'Ana', 1250.50, true), (2, 'Bruno', 87.00, true), (3, 'Carla', 0, false);
 

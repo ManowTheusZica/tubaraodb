@@ -7,6 +7,8 @@ executor com plano que escolhe entre índice e varredura.
 
 Não é um wrapper. `sqlite3` só aparece no benchmark, como régua.
 
+![console do TubarãoDB](docs/console.png)
+
 ```
 CREATE TABLE contas (id INT PRIMARY KEY, nome TEXT, saldo REAL, ativo BOOL);
 INSERT INTO contas VALUES (1, 'Ana', 1250.50, true);
@@ -18,7 +20,7 @@ SELECT nome FROM contas WHERE id = 1;
 | | |
 |---|---|
 | versão | 0.1.0 |
-| testes | 119 passando |
+| testes | 123 passando |
 | cobertura | 92% |
 | linhas de código | ~1.900 (motor + parser + servidor) |
 | Python | 3.9+ (testado em 3.11, 3.12, 3.13 e 3.14) |
@@ -82,8 +84,8 @@ para o arquivo do banco. O dado tem que sobreviver, porque o WAL já commitou.
 ## SQL suportado
 
 ```sql
-CREATE TABLE t (id INT PRIMARY KEY, nome TEXT, saldo REAL, ativo BOOL)
-DROP TABLE t
+CREATE TABLE [IF NOT EXISTS] t (id INT PRIMARY KEY, nome TEXT, saldo REAL, ativo BOOL)
+DROP TABLE [IF EXISTS] t
 INSERT INTO t [(col, ...)] VALUES (...), (...)
 SELECT col, ... | * FROM t
   [WHERE expr] [ORDER BY col [ASC|DESC], ...] [LIMIT n] [OFFSET n]
@@ -104,7 +106,7 @@ pip install -e ".[dev]"
 
 python -m tubaraodb banco.db          # REPL: SQL terminado em ;
 python -m tubaraodb.server banco.db   # API + playground em http://127.0.0.1:8000
-pytest --cov=tubaraodb                # 119 testes
+pytest --cov=tubaraodb                # 123 testes
 python bench/bench.py 2000            # benchmark contra o sqlite3
 ```
 
@@ -159,7 +161,7 @@ tubaraodb/
   engine.py     plano, execução, tipos, autocommit
   cli.py        REPL
   server.py     API HTTP + playground
-tests/          119 testes, incluindo queda com kill -9
+tests/          123 testes, incluindo queda com kill -9
 bench/          benchmark contra sqlite3
 ```
 

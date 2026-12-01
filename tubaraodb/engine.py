@@ -421,6 +421,9 @@ class Database:
                     "pk": bool(coluna.get("pk")),
                 }
             )
+        if comando.get("se_nao_existir") and self.catalogo.tabela(comando["tabela"]):
+            return Resultado(mensagem="tabela %s ja existe (ignorado)" % comando["tabela"])
+
         try:
             meta = self.catalogo.criar_tabela(comando["tabela"], colunas, comando.get("pk"))
         except CatalogError as exc:
@@ -435,6 +438,8 @@ class Database:
     def _drop(self, comando: Dict) -> Resultado:
         nome = comando["tabela"]
         if not self.catalogo.remover_tabela(nome):
+            if comando.get("se_existir"):
+                return Resultado(mensagem="tabela %s nao existia (ignorado)" % nome)
             raise ErroSQL("tabela '%s' nao existe" % nome)
         self._tabelas.pop(nome, None)
         self._pk.pop(nome, None)

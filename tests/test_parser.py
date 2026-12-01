@@ -114,3 +114,25 @@ def test_tokenizar_operadores():
     tipos = [(token.tipo, token.valor) for token in tokenizar("a <= 2 <> 'x'")]
     assert ("OP", "<=") in tipos
     assert ("OP", "<>") in tipos
+
+
+def test_dividir_comandos_respeita_ponto_e_virgula_em_string():
+    from tubaraodb.parser import dividir_comandos
+
+    assert dividir_comandos("SELECT * FROM t WHERE nome = 'a;b'; SELECT 1") == [
+        "SELECT * FROM t WHERE nome = 'a;b'",
+        "SELECT 1",
+    ]
+
+
+def test_dividir_comandos_ignora_comentario_e_vazio():
+    from tubaraodb.parser import dividir_comandos
+
+    assert dividir_comandos("-- nada; aqui\nSELECT 1;;") == ["SELECT 1"]
+    assert dividir_comandos("   ") == []
+
+
+def test_create_e_drop_com_if():
+    assert parse("CREATE TABLE IF NOT EXISTS t (a INT)")["se_nao_existir"] is True
+    assert parse("DROP TABLE IF EXISTS t")["se_existir"] is True
+    assert parse("CREATE TABLE t (a INT)")["se_nao_existir"] is False
