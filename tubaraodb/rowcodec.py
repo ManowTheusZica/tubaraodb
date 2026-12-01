@@ -33,6 +33,86 @@ class LinhaInvalida(Exception):
     pass
 
 
+def _converter(valor: Any, tipo: str) -> Any:
+    if valor is None:
+        return None
+    if tipo == "INT":
+        return int(valor)
+    if tipo == "REAL":
+        return float(valor)
+    if tipo == "BOOL":
+        return bool(valor)
+    return str(valor)
+
+
+class CodificadorJSON:
+    """Formato de debug: legivel com `strings`, mas caro de decodificar."""
+
+    nome = "json"
+
+    def codificar(self, linha: Dict[str, Any], rid: int) -> bytes:
+        copia = dict(linha)
+        copia["_rid"] = rid
+        return json.dumps(copia, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
+    def decodificar(self, blob: bytes) -> Dict[str, Any]:
+        tamanho_total = len(blob)
+        if tamanho_total < 4:
+            raise LinhaInvalida("linha truncada")
+        unpack = struct.unpack_from
+        rid = unpack("<I", blob, 0)[0]
+        posicao = 4
+        linha: Dict[str, Any] = {}
+        colunas = self.colunas
+        padroes = self.padroes
+        tipos = self.tipos
+        for indice in range(len(colunas)):
+            nome = colunas[indice]
+            if posicao >= tamanho_total:
+                linha[nome] = _converter(padroes[indice], tipos[indice])
+                continue
+            tag = blob[posicao]
+            posicao += 1
+            if tag == 0:
+                linha[nome] = None
+            elif tag == 1:
+                linha[nome] = unpack("<q", blob, posicao)[0]
+                posicao += 8
+            elif tag == 2:
+                linha[nome] = unpack("<d", blob, posicao)[0]
+                posicao += 8
+            elif tag == 3:
+                linha[nome] = blob[posicao] == 1
+                posicao += 1
+            elif tag == 4:
+                if posicao + 2 > tamanho_total:
+                    raise LinhaInvalida("linha truncada em %s" % nome)
+                tamanho_valor = unpack("<H", blob, posicao)[0]
+                posicao += 2
+                fim_valor = posicao + tamanho_valor
+                if fim_valor > tamanho_total:
+                    raise LinhaInvalida("texto truncado em %s" % nome)
+                linha[nome] = blob[posicao:fim_valor].decode("utf-8")
+                posicao = fim_valor
+            else:
+                raise LinhaInvalida("tag desconhecida %d em %s" % (tag, nome))
+        linha["_rid"] = rid
+        return linha
+
+
+
+def _converter(valor: Any, tipo: str) -> Any:
+    if valor is None:
+        return None
+    if tipo == "INT":
+        return int(valor)
+    if tipo == "REAL":
+        return float(valor)
+    if tipo == "BOOL":
+        return bool(valor)
+    return str(valor)
+
+
 class CodificadorJSON:
     """Formato de debug: legivel com `strings`, mas caro de decodificar."""
 
@@ -58,6 +138,7 @@ class CodificadorBinario:
         self.tipos: List[str] = [
             TIPOS_NORMALIZADOS[coluna["tipo_bruto"]] for coluna in meta["colunas"]
         ]
+        self.padroes: List[Any] = [coluna.get("default") for coluna in meta["colunas"]]
 
     def codificar(self, linha: Dict[str, Any], rid: int) -> bytes:
         partes = [struct.pack("<I", rid)]
@@ -84,10 +165,11 @@ class CodificadorBinario:
         rid = struct.unpack_from("<I", blob, 0)[0]
         posicao = 4
         linha: Dict[str, Any] = {"_rid": rid}
-        for nome, tipo in zip(self.colunas, self.tipos):
+        for indice, (nome, tipo) in enumerate(zip(self.colunas, self.tipos)):
             if posicao >= len(blob):
-                # coluna adicionada depois por ALTER TABLE: linha antiga termina antes
-                linha[nome] = None
+                # coluna adicionada depois por ALTER TABLE: a linha antiga termina
+                # antes. O valor e' o DEFAULT da coluna (nao reescrevemos a tabela).
+                linha[nome] = _converter(self.padroes[indice], tipo)
                 continue
             tag = blob[posicao]
             posicao += 1

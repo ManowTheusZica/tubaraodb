@@ -457,6 +457,22 @@ class ArvoreB:
 
     # ------------------------------------------------------------------ info
 
+    def paginas(self) -> List[int]:
+        """Todas as paginas da arvore (para free list no DROP INDEX)."""
+        vistas = []
+        pilha = [self.raiz]
+        visitadas = set()
+        while pilha:
+            page_id = pilha.pop()
+            if page_id in visitadas:
+                continue
+            visitadas.add(page_id)
+            vistas.append(page_id)
+            no = self._ler(page_id)
+            if not no.folha:
+                pilha.extend(no.filhos)
+        return vistas
+
     def altura(self) -> int:
         altura = 1
         page_id = self.raiz

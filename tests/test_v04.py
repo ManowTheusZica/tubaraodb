@@ -186,14 +186,14 @@ def test_snapshot_congela_leitura(tmp_path):
     banco.execute("BEGIN SNAPSHOT")
     assert banco.execute("SELECT COUNT(*) AS q FROM t").linhas == [{"q": 5}]
 
-    # escritor concorrente e' barrado enquanto o snapshot esta' aberto
-    with pytest.raises(ErroSQL, match="em uso"):
-        Database(caminho)
-    banco.execute("ROLLBACK")
-    banco.fechar()
-
+    # escritor concorrente NAO e' bloqueado: o snapshot e' otimista (LSN)
     escritor = Database(caminho)
     escritor.execute("INSERT INTO t VALUES (6, 60)")
+    assert escritor.execute("SELECT COUNT(*) AS q FROM t").linhas == [{"q": 6}]
+    # o snapshot continua vendo o retrato do inicio
+    assert banco.execute("SELECT COUNT(*) AS q FROM t").linhas == [{"q": 5}]
+    banco.execute("ROLLBACK")
+    banco.fechar()
     assert escritor.execute("SELECT COUNT(*) AS q FROM t").linhas == [{"q": 6}]
     escritor.fechar()
 

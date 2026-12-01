@@ -188,10 +188,12 @@ class Database:
             _abertos[chave] = _abertos.get(chave, 0) + 1
         self._chave_aberto = chave
         self._trava_processo = None
+        self._tem_trava = True
 
         self.pager = Pager(self.caminho)
         if travar:
             self._trava_processo = self._travar_arquivo(compartilhada=self.somente_leitura)
+            self._tem_trava = True
 
         self.wal = WAL(str(self.caminho) + "-wal", self.pager.page_size, sincronizar)
         self.paginas_recuperadas = self.wal.recuperar(self.pager)
@@ -210,28 +212,30 @@ class Database:
 
     # ------------------------------------------------------------------ lock
 
-    def _rebaixar_trava(self) -> None:
-        """Sessao de snapshot nao escreve: solta a trava exclusiva e fica em SH."""
+    def _soltar_trava(self) -> None:
+        """Snapshot nao segura trava: o retrato e' consistente pelo LSN."""
         if self._trava_processo is None:
             return
+        self._tem_trava = False
         try:
-            self._trava_processo.flock(
-                self.pager.arquivo.fileno(), self._trava_processo.LOCK_SH
-            )
+            self._trava_processo.flock(self.pager.arquivo.fileno(), self._trava_processo.LOCK_UN)
         except OSError:  # pragma: no cover
             pass
 
     def _reelevar_trava(self) -> None:
         if self._trava_processo is None:
             return
-        try:
-            self._trava_processo.flock(
-                self.pager.arquivo.fileno(), self._trava_processo.LOCK_EX | self._trava_processo.LOCK_NB
-            )
-        except OSError:
-            raise ErroSQL(
-                "nao da para sair do snapshot: outro processo esta lendo (%s)" % self.caminho
-            )
+        for _tentativa in range(40):
+            try:
+                self._trava_processo.flock(
+                    self.pager.arquivo.fileno(),
+                    self._trava_processo.LOCK_EX | self._trava_processo.LOCK_NB,
+                )
+                self._tem_trava = True
+                return
+            except OSError:
+                time.sleep(0.05)
+        raise ErroSQL("nao da para sair do snapshot: banco em uso (%s)" % self.caminho)
 
     def _travar_arquivo(self, compartilhada: bool = False):
         """Trava de processo (advisory, flock).
@@ -285,7 +289,9 @@ class Database:
             raise ErroSQL("ROLLBACK sem BEGIN")
         if getattr(self, "em_snapshot", False):
             self.pager.encerrar_snapshot()
-            self._reelevar_trava()
+            self.pager.recarregar()
+            self.catalogo = Catalogo(self.pager)
+            self._tabelas.clear()
             self.em_snapshot = False
             self.em_transacao = False
             return Resultado(mensagem="snapshot encerrado")
@@ -333,7 +339,9 @@ class Database:
     def _commit(self) -> None:
         if getattr(self, "em_snapshot", False):
             self.pager.encerrar_snapshot()
-            self._reelevar_trava()
+            self.pager.recarregar()
+            self.catalogo = Catalogo(self.pager)
+            self._tabelas.clear()
             self.em_snapshot = False
             self.em_transacao = False
             return
@@ -386,7 +394,9 @@ class Database:
             for nome in self.catalogo.tabelas():
                 meta = self._meta(nome)
                 meta_novo = novo.catalogo.criar_tabela(
-                    nome, [dict(coluna) for coluna in meta["colunas"]], meta.get("pk")
+                    nome,
+                    [dict(coluna) for coluna in meta["colunas"] if not coluna.get("oculta")],
+                    meta.get("pk"),
                 )
                 meta_novo["estrangeiras"] = list(meta.get("estrangeiras") or [])
                 for info in self._indices(meta):
@@ -446,7 +456,7 @@ class Database:
         return self._tabelas[chave]
 
     def _colunas(self, meta: Dict) -> List[str]:
-        return [coluna["nome"] for coluna in meta["colunas"]]
+        return [coluna["nome"] for coluna in meta["colunas"] if not coluna.get("oculta")]
 
     def _tipo(self, meta: Dict, coluna: str) -> str:
         for info in meta["colunas"]:
@@ -792,8 +802,12 @@ class Database:
         if tipo == "begin_snapshot":
             if self.em_transacao:
                 raise ErroSQL("ja' existe transacao aberta")
-            self._rebaixar_trava()
-            paginas = self.pager.iniciar_snapshot()
+            self._soltar_trava()
+            try:
+                paginas = self.pager.snapshot_otimista()
+            except OSError as exc:
+                self._reelevar_trava()
+                raise ErroSQL(str(exc))
             self.em_transacao = True
             self.em_snapshot = True
             self._n_paginas_antes = self.pager.n_paginas
@@ -804,6 +818,13 @@ class Database:
             return self._confirmar()
         if tipo == "rollback":
             return self._desfazer()
+
+        if (
+            tipo not in ("select", "uniao", "begin_snapshot")
+            and self._trava_processo is not None
+            and not self._tem_trava
+        ):
+            self._reelevar_trava()
 
         if self.em_snapshot and tipo not in ("select", "uniao", "commit", "rollback"):
             raise ErroSQL("snapshot de leitura: somente SELECT e COMMIT")
@@ -904,16 +925,14 @@ class Database:
         self.catalogo.marcar_sujo()
 
     def _alter_add(self, comando: Dict) -> Resultado:
+        """ADD COLUMN nao toca nos dados: o DEFAULT e' aplicado na leitura."""
         meta = self._meta(comando["tabela"])
         coluna = comando["coluna"]
-        if coluna in self._colunas(meta):
+        if coluna in self._colunas(meta) or any(c["nome"] == coluna for c in meta["colunas"]):
             raise ErroSQL("coluna '%s' ja existe em %s" % (coluna, meta["nome"]))
         tipo_bruto = comando["tipo_bruto"]
         if tipo_bruto not in TIPOS_NORMALIZADOS:
             raise ErroSQL("tipo %s nao suportado" % tipo_bruto)
-        padrao = comando.get("default")
-        if comando.get("obrigatoria") and padrao is None:
-            raise ErroSQL("coluna NOT NULL precisa de DEFAULT quando a tabela tem dados")
 
         meta["colunas"].append(
             {
@@ -921,50 +940,40 @@ class Database:
                 "tipo_bruto": tipo_bruto,
                 "tipo": TIPOS_NORMALIZADOS[tipo_bruto],
                 "pk": False,
-                "default": padrao,
+                "default": comando.get("default"),
                 "obrigatoria": bool(comando.get("obrigatoria")),
             }
         )
-        self._tabelas.pop(meta["nome"], None)
-        tabela = self._tabela(meta["nome"])
-        linhas = [(rid, dict(linha)) for rid, linha in tabela.registros()]
-        for rid, _linha in linhas:
-            tabela.remover(rid)
-        for _rid, linha in linhas:
-            linha[coluna] = padrao
-            tabela.inserir(linha)
-        self._reconstruir_indices(meta)
+        self._tabelas.pop(meta["nome"], None)  # codec nasce com a coluna nova
         self.catalogo.marcar_sujo()
         return Resultado(
-            mensagem="coluna %s adicionada em %s (%d linha(s))"
-            % (coluna, meta["nome"], len(linhas))
+            mensagem="coluna %s adicionada em %s (sem reescrever as linhas existentes)"
+            % (coluna, meta["nome"])
         )
 
     def _alter_drop(self, comando: Dict) -> Resultado:
+        """DROP COLUMN e' logico: a coluna some das consultas e o VACUUM remove."""
         meta = self._meta(comando["tabela"])
         coluna = comando["coluna"]
         if coluna not in self._colunas(meta):
             raise ErroSQL("coluna '%s' nao existe em %s" % (coluna, meta["nome"]))
         if coluna == meta.get("pk"):
             raise ErroSQL("nao da para remover a coluna da chave primaria")
-        meta["colunas"] = [c for c in meta["colunas"] if c["nome"] != coluna]
+        if any(coluna == col["nome"] for col in (meta.get("colunas") or []) if col.get("oculta")):
+            raise ErroSQL("coluna '%s' ja foi removida" % coluna)
+        for info_coluna in meta["colunas"]:
+            if info_coluna["nome"] == coluna:
+                info_coluna["oculta"] = True
         meta["indices"] = [i for i in self._indices(meta) if i["coluna"] != coluna]
         meta["estrangeiras"] = [
             fk for fk in (meta.get("estrangeiras") or []) if fk["coluna"] != coluna
         ]
         self._tabelas.pop(meta["nome"], None)
-        tabela = self._tabela(meta["nome"])
-        linhas = [(rid, dict(linha)) for rid, linha in tabela.registros()]
-        for rid, _linha in linhas:
-            tabela.remover(rid)
-        for _rid, linha in linhas:
-            linha.pop(coluna, None)
-            for ausente in self._colunas(meta):
-                linha.pop(ausente, None) if False else None
-            tabela.inserir(linha)
-        self._reconstruir_indices(meta)
         self.catalogo.marcar_sujo()
-        return Resultado(mensagem="coluna %s removida de %s" % (coluna, meta["nome"]))
+        return Resultado(
+            mensagem="coluna %s removida de %s (logico; espaco volta no VACUUM)"
+            % (coluna, meta["nome"])
+        )
 
     def _alter_rename(self, comando: Dict) -> Resultado:
         meta = self._meta(comando["tabela"])
@@ -979,6 +988,7 @@ class Database:
         return Resultado(mensagem="tabela renomeada para %s" % novo)
 
     def _alter_rename_column(self, comando: Dict) -> Resultado:
+        """RENAME COLUMN mexe so' no catalogo: a linha e' posicional."""
         meta = self._meta(comando["tabela"])
         antigo = comando["coluna"]
         novo = comando["novo"]
@@ -994,15 +1004,10 @@ class Database:
         for info in self._indices(meta):
             if info["coluna"] == antigo:
                 info["coluna"] = novo
+        for fk in meta.get("estrangeiras") or []:
+            if fk["coluna"] == antigo:
+                fk["coluna"] = novo
         self._tabelas.pop(meta["nome"], None)
-        tabela = self._tabela(meta["nome"])
-        linhas = [(rid, dict(linha)) for rid, linha in tabela.registros()]
-        for rid, _linha in linhas:
-            tabela.remover(rid)
-        for _rid, linha in linhas:
-            # o codec ja' nasceu com o nome novo, entao a linha vem renomeada
-            tabela.inserir(linha)
-        self._reconstruir_indices(meta)
         self.catalogo.marcar_sujo()
         return Resultado(mensagem="coluna %s renomeada para %s" % (antigo, novo))
 
@@ -1104,6 +1109,8 @@ class Database:
                 continue
             if info.get("coluna") == meta.get("pk"):
                 raise ErroSQL("indice da chave primaria nao pode ser removido")
+            for page_id in self._arvore(info).paginas():
+                self.pager.liberar(page_id)
             meta["indices"].remove(info)
             self.catalogo.marcar_sujo()
             return Resultado(mensagem="indice %s removido" % nome)
@@ -1113,6 +1120,17 @@ class Database:
 
     def _drop(self, comando: Dict) -> Resultado:
         nome = comando["tabela"]
+        meta_antiga = self.catalogo.tabela(nome)
+        if meta_antiga is not None:
+            try:
+                paginas = list(self._tabela(nome).paginas())
+                for info in self._indices(meta_antiga):
+                    paginas.extend(self._arvore(info).paginas())
+                for page_id in paginas:
+                    self.pager.liberar(page_id)
+                self._tabelas.pop(nome, None)
+            except Exception:  # pragma: no cover - tabela meio criada
+                pass
         if not self.catalogo.remover_tabela(nome):
             if comando.get("se_existir"):
                 return Resultado(mensagem="tabela %s nao existia (ignorado)" % nome)
@@ -1458,6 +1476,41 @@ class Database:
         grupo = comando.get("grupo") or []
         tendo = comando.get("tendo")
 
+        # caminho rapido: COUNT(*) sem filtro nao precisa decodificar linha
+        if (
+            not joins
+            and comando.get("onde") is None
+            and not grupo
+            and not comando.get("ordem")
+            and comando.get("limite") is None
+            and len(itens) == 1
+            and itens[0].get("tipo") == "agregado"
+            and itens[0].get("funcao") == "count"
+            and (itens[0].get("argumento") or {}).get("op") == "estrela"
+            and not itens[0].get("distinto")
+        ):
+            total = self._tabela(meta["nome"]).contar()
+            rotulo = self._rotulo_item(itens[0])
+            return Resultado(colunas=[rotulo], linhas=[{rotulo: total}], afetadas=0)
+
+        # caminho rapido: SELECT * de uma tabela, sem filtro/ordem/limite
+        if (
+            not joins
+            and comando.get("onde") is None
+            and not grupo
+            and not comando.get("ordem")
+            and comando.get("limite") is None
+            and not comando.get("offset")
+            and len(itens) == 1
+            and itens[0].get("tipo") == "estrela"
+        ):
+            tabela = self._tabela(meta["nome"])
+            visiveis = self._colunas(meta)
+            saida_rapida = []
+            for _rid, linha in tabela.registros():
+                saida_rapida.append({coluna: linha.get(coluna) for coluna in visiveis})
+            return Resultado(colunas=visiveis, linhas=saida_rapida, afetadas=0)
+
         mapa = self._mapa_colunas(meta, comando)
         for item in itens:
             if item.get("tipo") == "coluna":
@@ -1510,11 +1563,11 @@ class Database:
                         linhas.append(completa)
             else:
                 tabela = self._tabela(meta["nome"])
-                linhas = [
-                    self._linha_unica(alias, meta, linha)
-                    for _rid, linha in tabela.registros()
-                    if onde is None or self._valor(onde, self._linha_unica(alias, meta, linha), meta)
-                ]
+                linhas = []
+                for _rid, linha in tabela.registros():
+                    completa = self._linha_unica(alias, meta, linha)
+                    if onde is None or self._valor(onde, completa, meta):
+                        linhas.append(completa)
 
         # estrela: expande na ordem das colunas das tabelas envolvidas
         expandidos: List[Dict] = []
@@ -1771,7 +1824,7 @@ class Database:
         meta = self._meta(nome)
         return {
             "tabela": meta["nome"],
-            "colunas": meta["colunas"],
+            "colunas": [coluna for coluna in meta["colunas"] if not coluna.get("oculta")],
             "pk": meta.get("pk"),
             "indices": [
                 {"nome": info["nome"], "coluna": info["coluna"], "unico": bool(info.get("unico"))}

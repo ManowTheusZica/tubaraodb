@@ -165,6 +165,17 @@ class Tabela:
     def ultima(self) -> int:
         return self.meta.get("last_page") or self.raiz
 
+    def paginas(self) -> List[int]:
+        """Cadeia de paginas do heap (para free list no DROP TABLE)."""
+        ids = []
+        page_id = self.meta["heap_root"]
+        vistos = set()
+        while page_id and page_id not in vistos:
+            vistos.add(page_id)
+            ids.append(page_id)
+            page_id = self._carregar(page_id).next_page
+        return ids
+
     def _carregar(self, page_id: int) -> PaginaHeap:
         if page_id in self.paginas_sujas:
             return PaginaHeap(self.pager, page_id, self.paginas_sujas[page_id])
@@ -300,4 +311,9 @@ class Tabela:
         return True
 
     def contar(self) -> int:
-        return sum(1 for _ in self.registros())
+        """Conta slots ocupados sem decodificar nenhuma linha."""
+        total = 0
+        for pagina in self._cadeia():
+            for _slot, _blob in pagina.itens():
+                total += 1
+        return total
