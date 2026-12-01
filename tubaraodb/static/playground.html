@@ -1159,6 +1159,50 @@ ORDER BY total DESC;</textarea>
           </div>
         </div>
       </div>
+
+      <div class="bloco" style="margin-top:22px">
+        <h3>Onde o TubarãoDB ganha — busca por substring</h3>
+        <p style="font-size:12.9px;color:var(--medio);margin:0 0 14px;max-width:760px">
+          <code>LIKE '%texto%'</code> com curinga na frente é o ponto cego de qualquer banco que só indexa prefixo:
+          o SQLite varre a tabela inteira, sempre. O TubarãoDB tem índice <b>TRIGRAM</b> — ele poda os candidatos
+          por pedaços de 3 letras antes de tocar no heap. Abaixo, 8.000 linhas, termo de 4 letras no meio do texto.
+        </p>
+        <div class="bench-wrap">
+          <table class="bench">
+            <thead>
+              <tr><th>Consulta</th><th>TubarãoDB</th><th>SQLite</th><th>Razão</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>LIKE '%termo%' — poucos resultados</td>
+                <td class="num vence">0,05 ms</td>
+                <td class="num perde">1,08 ms</td>
+                <td class="razao">19×</td>
+              </tr>
+              <tr>
+                <td>LIKE '%termo%' — nenhum resultado</td>
+                <td class="num vence">0,04 ms</td>
+                <td class="num perde">1,08 ms</td>
+                <td class="razao">25×</td>
+              </tr>
+              <tr>
+                <td>LIKE '%termo%' — termo comum (40 linhas)</td>
+                <td class="num perde">1,43 ms</td>
+                <td class="num vence">0,90 ms</td>
+                <td class="razao">0,6×</td>
+              </tr>
+              <tr>
+                <td>LIKE '%ab%' — 2 letras (trigram não ajuda)</td>
+                <td class="num perde">322 ms</td>
+                <td class="num vence">2,46 ms</td>
+                <td class="razao">0,008×</td>
+              </tr>
+            </tbody>
+          </table>
+          <p class="regua-nota">Reproduzível com <code>python bench/bench_trigram.py 8000</code>.
+            Ganhamos quando o índice poda; perdemos quando o custo vira decodificar linha em Python.</p>
+        </div>
+      </div>
     </section>
   </div>
 

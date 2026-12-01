@@ -83,12 +83,29 @@ contra algumas semanas de Python. O que o número mostra é que a **busca por ch
 A inserção caiu de 328 para 290 linhas/s quando os índices secundários entraram — é o preço de manter
 cada índice em dia a cada escrita. Reproduza com `python bench/bench.py 2000`.
 
+### Onde ele ganha: busca por substring
+
+`LIKE '%texto%'` é o ponto cego de quem só indexa prefixo: o SQLite varre a tabela inteira.
+O índice `TRIGRAM` poda candidatos por pedaços de três letras, então consultas seletivas
+deixam de custar uma varredura. Com 8.000 linhas e um termo de 4 letras:
+
+| consulta | TubarãoDB | SQLite | razão |
+|---|---:|---:|---:|
+| `LIKE '%termo%'` — poucos resultados | 0,05 ms | 1,08 ms | **19× mais rápido** |
+| `LIKE '%termo%'` — nenhum resultado | 0,04 ms | 1,08 ms | **25× mais rápido** |
+| `LIKE '%termo%'` — termo comum (40 linhas) | 1,43 ms | 0,90 ms | 0,6× |
+| `LIKE '%ab%'` — duas letras (sem trigrama) | 322 ms | 2,46 ms | 0,008× |
+
+Reproduza com `python bench/bench_trigram.py 8000`. A leitura honesta: o índice ganha quando
+**poda**; perde quando o resultado é grande, porque aí o custo passa a ser decodificar linha
+em Python — e nesse terreno o C do SQLite é imbatível.
+
 ## Como funciona
 
 ```
 SQL
  └─ parser.py        tokenizer + descida recursiva → AST em dicionário
-     └─ engine.py    plano (índice? varredura?), transação, executa
+     └─ engine.py    plano (índice? varredura?), transação, executa — AST e árvores em cache
          ├─ btree.py     B+tree em disco: split, borrow, merge, chave por tipo
          ├─ chaves.py    codifica INT/REAL/TEXT/BOOL em bytes que ordenam certo
          ├─ heap.py      slotted pages, rid = (página << 16) | slot
@@ -204,6 +221,7 @@ python -m tubaraodb banco.db          # REPL: SQL terminado em ;
 python -m tubaraodb.server banco.db   # API + playground em http://127.0.0.1:8000
 pytest --cov=tubaraodb                # 193 testes
 python bench/bench.py 2000            # benchmark contra o sqlite3
+python bench/bench_trigram.py 8000    # busca por substring (onde o TRIGRAM ganha)
 ```
 
 Comandos do REPL: `.tables`, `.schema t`, `.stats`, `.check` (checksum de todas as páginas), `.read arquivo.sql`.

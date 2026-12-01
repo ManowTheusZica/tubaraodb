@@ -124,15 +124,24 @@ class ArvoreB:
         self.pager = pager
         self.raiz = raiz
         self.sujos = sujos if sujos is not None else {}
+        self._cache_nos = {}
 
     # ------------------------------------------------------------- utilidades
 
     def _ler(self, page_id: int) -> No:
         # sujos vem antes: o no' alterado nesta transacao ainda nao esta no arquivo
-        return _decodificar(self.pager, page_id, self.sujos.get(page_id))
+        if page_id in self.sujos:
+            return _decodificar(self.pager, page_id, self.sujos[page_id])
+        em_cache = self._cache_nos.get(page_id)
+        if em_cache is not None:
+            return em_cache
+        no = _decodificar(self.pager, page_id)
+        self._cache_nos[page_id] = no
+        return no
 
     def _gravar(self, no: No) -> None:
         self.sujos[no.page_id] = _codificar(self.pager, no)
+        self._cache_nos.clear()
 
     def _tamanho(self, no: No) -> int:
         """Tamanho serializado, calculado sem empacotar (empacotar estoura a pagina)."""

@@ -199,6 +199,8 @@ class Database:
         self.paginas_recuperadas = self.wal.recuperar(self.pager)
         self.catalogo = Catalogo(self.pager)
         self.sujos: Dict[int, bytearray] = {}
+        self._arvores: Dict[Any, "ArvoreB"] = {}
+        self._ast_cache: Dict[str, Dict] = {}
         self._tabelas: Dict[str, Tabela] = {}
 
         self._trava = threading.RLock()
@@ -505,7 +507,14 @@ class Database:
         return None
 
     def _arvore(self, info: Dict) -> ArvoreB:
-        return ArvoreB(self.pager, info["raiz"], self.sujos)
+        chave = (info.get("nome"), info["raiz"])
+        arvore = self._arvores.get(chave)
+        if arvore is None:
+            arvore = ArvoreB(self.pager, info["raiz"], self.sujos)
+            if len(self._arvores) > 64:
+                self._arvores.clear()
+            self._arvores[chave] = arvore
+        return arvore
 
     def _sincronizar_raiz(self, info: Dict, arvore: ArvoreB) -> None:
         if info.get("raiz") != arvore.raiz:
@@ -796,8 +805,17 @@ class Database:
             resultado.duracao_ms = (time.perf_counter() - inicio) * 1000
             return resultado
 
+    def _ast(self, sql: str) -> Dict:
+        comando = self._ast_cache.get(sql)
+        if comando is None:
+            comando = parse(sql)
+            if len(self._ast_cache) > 256:
+                self._ast_cache.clear()
+            self._ast_cache[sql] = comando
+        return comando
+
     def _executar(self, sql: str) -> Resultado:
-        comando = parse(sql)
+        comando = self._ast(sql)
         tipo = comando["tipo"]
 
         if tipo == "begin":
