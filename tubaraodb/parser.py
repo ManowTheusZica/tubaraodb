@@ -77,6 +77,7 @@ PALAVRAS = {
     "OVER",
     "USING",
     "TRIGRAM",
+    "BIGRAM",
     "UNION",
     "ALL",
     "EXPLAIN",
@@ -721,10 +722,10 @@ class Parser:
             if self.aceitar_palavra("USING"):
                 token = self.atual()
                 if token.tipo != "WORD":
-                    raise self.erro("USING espera o tipo do indice (TRIGRAM)")
+                    raise self.erro("USING espera o tipo do indice (TRIGRAM ou BIGRAM)")
                 usando = token.valor.upper()
                 self.avancar()
-                if usando != "TRIGRAM":
+                if usando not in ("TRIGRAM", "BIGRAM"):
                     raise self.erro("tipo de indice desconhecido: %s" % usando)
                 if self.atual().tipo == "PONT" and self.atual().valor == ",":
                     self.avancar()

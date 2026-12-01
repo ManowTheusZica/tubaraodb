@@ -68,6 +68,7 @@ def main():
     db.execute("CREATE TABLE t (id INT PRIMARY KEY, nome TEXT)")
     db.execute("CREATE INDEX ix_id ON t (id)")
     db.execute("CREATE INDEX ix_tri ON t USING TRIGRAM (nome)")
+    db.execute("CREATE INDEX ix_big ON t USING BIGRAM (nome)")
     db.execute("BEGIN")
     for indice, nome in enumerate(nomes):
         db.execute("INSERT INTO t VALUES (%d, '%s')" % (indice, nome))
@@ -102,6 +103,21 @@ def main():
     ms_t, _ = mediana(lambda: db.execute("SELECT * FROM t WHERE nome LIKE '%zzzzzzz%'"))
     ms_s, _ = mediana(lambda: con.execute("SELECT * FROM t WHERE nome LIKE ?", ("%zzzzzzz%",)).fetchall())
     print("%-10s %10.2f ms %10.2f ms %9.1fx %8d" % ("sem match", ms_t, ms_s, ms_s / ms_t, 0))
+
+    letras2 = []
+    for palavra in nomes[:400]:
+        for i in range(len(palavra) - 1):
+            par = palavra[i:i + 2]
+            if par.isalpha() and par not in letras2:
+                letras2.append(par)
+        if len(letras2) >= 3:
+            break
+    print("\n== 2 letras (trigram nao ajuda; BIGRAM indexa o par) ==")
+    for termo in letras2[:3]:
+        padrao = "%%%s%%" % termo
+        ms_t, res_t = mediana(lambda: db.execute("SELECT * FROM t WHERE nome LIKE '%s'" % padrao))
+        ms_s, res_s = mediana(lambda: con.execute("SELECT * FROM t WHERE nome LIKE ?", (padrao,)).fetchall())
+        print("%-10s %10.2f ms %10.2f ms %9.1fx %8d" % ("%" + termo + "%", ms_t, ms_s, ms_s / ms_t, len(res_s)))
 
     print("\ncarga inicial: TubaraoDB %.1fs | SQLite %.1fs (indice TRIGRAM custa na escrita)"
           % (carga_tubarao, carga_sqlite))

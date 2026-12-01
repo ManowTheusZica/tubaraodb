@@ -28,7 +28,7 @@ FROM contas GROUP BY ativo HAVING COUNT(*) > 1 ORDER BY total DESC;
 
 | | |
 |---|---|
-| versão | 0.6.0 |
+| versão | 0.7.0 |
 | testes | 193 passando |
 | cobertura | 87% |
 | linhas de código | ~3.320 (motor + parser + servidor) |
@@ -56,7 +56,7 @@ FROM contas GROUP BY ativo HAVING COUNT(*) > 1 ORDER BY total DESC;
 | concorrência de leitura | `Database(..., somente_leitura=True)` usa trava compartilhada: vários leitores, um escritor |
 | snapshot | `BEGIN SNAPSHOT` congela as páginas comprimidas em memória (zlib) e **não bloqueia escritor** (retrato otimista por LSN) |
 | janelas | `ROW_NUMBER`, `RANK`, `DENSE_RANK`, `LAG`, `LEAD` e agregados com `OVER (PARTITION BY ... ORDER BY ...)` |
-| `LIKE` no meio | `CREATE INDEX ... USING TRIGRAM (coluna)` poda por trigramas: `'%nan%'` deixa de varrer |
+| `LIKE` no meio | `USING TRIGRAM` poda por 3 letras (`'%nan%'`) e `USING BIGRAM` por 2 (`'%na%'`): deixa de varrer |
 | espaço | free list no cabeçalho: `DROP TABLE`/`DROP INDEX` devolvem páginas, que a próxima alocação reusa |
 | espaço (2) | `VACUUM` reescreve o arquivo só com páginas vivas e some com coluna removida |
 | `ALTER` barato | `ADD COLUMN` e `RENAME` mexem só no catálogo; `DROP COLUMN` regrava a tabela sem a coluna, devolve as páginas e compacta o arquivo |
@@ -86,20 +86,20 @@ cada índice em dia a cada escrita. Reproduza com `python bench/bench.py 2000`.
 ### Onde ele ganha: busca por substring
 
 `LIKE '%texto%'` é o ponto cego de quem só indexa prefixo: o SQLite varre a tabela inteira.
-O índice `TRIGRAM` poda candidatos por pedaços de três letras, então consultas seletivas
-deixam de custar uma varredura. Com 8.000 linhas e um termo de 4 letras:
+Os índices `TRIGRAM` (3 letras) e `BIGRAM` (2 letras) podam candidatos antes do heap, então
+consultas seletivas deixam de custar uma varredura. Com 8.000 linhas e um termo no meio do texto:
 
 | consulta | TubarãoDB | SQLite | razão |
 |---|---:|---:|---:|
 | `LIKE '%termo%'` — 40 linhas de resultado | 0,28 ms | 0,90 ms | **3,2× mais rápido** |
 | `LIKE '%termo%'` — nenhum resultado | 0,05 ms | 0,90 ms | **18× mais rápido** |
-| `LIKE '%ab%'` — duas letras (sem trigrama) | 322 ms | 2,46 ms | 0,008× |
+| `LIKE '%ou%'` — duas letras (índice BIGRAM) | 0,41 ms | 0,94 ms | **2,3× mais rápido** |
 
 Reproduza com `python bench/bench_trigram.py 8000` (mediana com cache quente; a carga inicial
-leva ~46 s porque cada escrita mantém o índice TRIGRAM). A leitura honesta: o índice ganha quando
-**poda**, inclusive com resultado — 40 linhas saem em 0,28 ms contra 0,90 ms do SQLite. Perde
-quando o termo tem duas letras: sem trigrama, sobra varredura completa e o custo vira decodificar
-linha em Python, terreno em que o C do SQLite é imbatível.
+leva ~2 min porque cada escrita mantém os dois índices). A leitura honesta: o índice ganha quando
+**poda** — 40 linhas saem em 0,28 ms contra 0,90 ms do SQLite, e par de duas letras em 0,41 ms
+contra 0,94 ms. Quando o par é comum (200+ linhas) fica empate técnico: aí o custo já não é
+buscar, é decodificar linha em Python — terreno em que o C do SQLite é imbatível.
 
 ## Como funciona
 
@@ -178,7 +178,8 @@ ALTER TABLE t DROP [COLUMN] nivel
 ALTER TABLE t RENAME TO outro
 ALTER TABLE t RENAME [COLUMN] nome TO nome_completo
 CREATE [UNIQUE] INDEX [IF NOT EXISTS] ix ON t (coluna)
-CREATE INDEX ix ON t USING TRIGRAM (coluna)   -- busca no meio do texto
+CREATE INDEX ix ON t USING TRIGRAM (coluna)   -- busca no meio do texto, 3+ letras
+CREATE INDEX ix ON t USING BIGRAM (coluna)    -- busca no meio do texto, 2 letras
 DROP INDEX [IF EXISTS] ix
 DROP TABLE [IF EXISTS] t
 
@@ -220,7 +221,7 @@ pip install -e ".[dev]"
 
 python -m tubaraodb banco.db          # REPL: SQL terminado em ;
 python -m tubaraodb.server banco.db   # API + playground em http://127.0.0.1:8000
-pytest --cov=tubaraodb                # 193 testes
+pytest --cov=tubaraodb                # 196 testes
 python bench/bench.py 2000            # benchmark contra o sqlite3
 python bench/bench_trigram.py 8000    # busca por substring (onde o TRIGRAM ganha)
 ```
@@ -270,7 +271,7 @@ Nada aqui é TODO: é escolha com custo medido e motivo do lado.
   rasgado, não limitação de capacidade.
 - **Varredura de 2.000 linhas ≈ 12 ms** (`SELECT *`, 3 colunas). É decode em Python, não o desenho:
   `COUNT(*)` sem filtro fica em ≈ 2 ms porque não decodifica linha.
-- **`EXPLAIN` conta linhas** em vez de usar estatística; **índice TRIGRAM** poda no máximo 4 gramas.
+- **`EXPLAIN` conta linhas** em vez de usar estatística; **índices TRIGRAM/BIGRAM** podam no máximo 4 gramas por predicado.
 - **`ALTER TABLE ADD COLUMN`** não preenche linhas antigas: o `DEFAULT` é aplicado na leitura.
 - **Sem `ROLLUP`, `FULL JOIN`** e `UNION` compara valores crus entre colunas de tipos diferentes.
 
@@ -306,7 +307,7 @@ tubaraodb/
   engine.py     plano, índices, transação, junção, agregação
   cli.py        REPL
   server.py     API HTTP + playground
-tests/          193 testes, incluindo queda com kill -9
+tests/          196 testes, incluindo queda com kill -9
 bench/          benchmark contra sqlite3
 ```
 

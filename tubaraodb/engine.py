@@ -536,19 +536,19 @@ class Database:
             valor = linha.get(info["coluna"])
             if valor is None:
                 continue  # NULL nao entra no indice
-            if info.get("tipo") == "trigram":
-                for grama in self._gramas(str(valor).lower()):
+            if info.get("tipo") in ("trigram", "bigram"):
+                for grama in self._gramas(str(valor).lower(), info.get("n", 3)):
                     saida.append((info, self._chave(meta, info, grama, rid)))
                 continue
             saida.append((info, self._chave(meta, info, valor, rid)))
         return saida
 
     @staticmethod
-    def _gramas(texto: str) -> List[str]:
-        """Trigramas distintos de um texto: 'banana' -> ban, ana, nan."""
-        if len(texto) < 3:
+    def _gramas(texto: str, n: int = 3) -> List[str]:
+        """n-gramas distintos de um texto: 'banana' com n=3 -> ana, ban, nan."""
+        if len(texto) < n:
             return []
-        return sorted({texto[i : i + 3] for i in range(len(texto) - 2)})
+        return sorted({texto[i : i + n] for i in range(len(texto) - n + 1)})
 
     def _checar_unico(self, meta: Dict, linha: Dict, ignorar_rid: Optional[int] = None) -> None:
         for info in self._indices(meta):
@@ -661,20 +661,36 @@ class Database:
             resultados = arvore.faixa(inicio, bytes(bruto) + b"\xff" * 8)
         return [rid for _chave, rid in resultados]
 
-    def _plano_trigram(self, meta: Dict, coluna: str, padrao: str) -> Optional[List[int]]:
-        """LIKE '%algo%' em coluna com indice TRIGRAM: intersecta os trigramas."""
-        info = None
-        for candidato in self._indices(meta):
-            if candidato.get("tipo") == "trigram" and candidato["coluna"] == coluna:
-                info = candidato
-                break
-        if info is None or not isinstance(padrao, str):
+    def _indice_grama(self, meta: Dict, coluna: str, padrao: Any) -> Optional[Dict]:
+        """Indice de n-gramas que resolve este LIKE (o de 3 letras e' mais seletivo)."""
+        if not isinstance(padrao, str):
             return None
-        trechos = [trecho for trecho in padrao.split("%") if len(trecho) >= 3]
+        candidatos = [info for info in self._indices(meta)
+                      if info.get("tipo") in ("trigram", "bigram") and info["coluna"] == coluna]
+        candidatos.sort(key=lambda info: -info.get("n", 3))
+        for candidato in candidatos:
+            n = candidato.get("n", 3)
+            if any(len(trecho) >= n for trecho in padrao.split("%")):
+                return candidato
+        return None
+
+    def _plano_trigram(self, meta: Dict, coluna: str, padrao: str) -> Optional[List[int]]:
+        """LIKE '%algo%' em coluna com indice de n-gramas: intersecta os pedacos.
+
+        TRIGRAM resolve a partir de 3 letras; BIGRAM resolve 2. Se os dois existem,
+        o de 3 letras e' mais seletivo e vai primeiro.
+        """
+        if not isinstance(padrao, str):
+            return None
+        info = self._indice_grama(meta, coluna, padrao)
+        if info is None:
+            return None
+        n = info.get("n", 3)
+        trechos = [trecho for trecho in padrao.split("%") if len(trecho) >= n]
         if not trechos:
             return None
         maior = max(trechos, key=len)
-        gramas = self._gramas(maior.lower())
+        gramas = self._gramas(maior.lower(), n)
         if not gramas:
             return None
         arvore = self._arvore(info)
@@ -1112,10 +1128,12 @@ class Database:
             "coluna": coluna,
             "raiz": raiz,
             "unico": bool(comando.get("unico")),
-            "tipo": "trigram" if comando.get("usando") == "TRIGRAM" else "valor",
+            "tipo": {"TRIGRAM": "trigram", "BIGRAM": "bigram"}.get(comando.get("usando"), "valor"),
         }
-        if info["tipo"] == "trigram" and self._tipo(meta, coluna) != "TEXT":
-            raise ErroSQL("indice TRIGRAM so' faz sentido em coluna TEXT")
+        if info["tipo"] in ("trigram", "bigram"):
+            info["n"] = 3 if info["tipo"] == "trigram" else 2
+            if self._tipo(meta, coluna) != "TEXT":
+                raise ErroSQL("indice %s so' faz sentido em coluna TEXT" % comando.get("usando"))
         # popula com o que ja' existe: indice criado depois tem que ver o passado
         tabela = self._tabela(meta["nome"])
         vistos = set()
@@ -1123,8 +1141,8 @@ class Database:
             valor = linha.get(coluna)
             if valor is None:
                 continue
-            if info["tipo"] == "trigram":
-                for grama in self._gramas(str(valor).lower()):
+            if info["tipo"] in ("trigram", "bigram"):
+                for grama in self._gramas(str(valor).lower(), info.get("n", 3)):
                     arvore.inserir(self._chave(meta, info, grama, rid), rid)
                 continue
             if info["unico"]:
@@ -1470,9 +1488,14 @@ class Database:
                     acesso = "INDEX RANGE"
                     indice = self._nome_indice_por_coluna(meta, comando["onde"])
                     detalhe = "LIKE com prefixo literal"
-                    for info in self._indices(meta):
-                        if info.get("tipo") == "trigram" and info["nome"] == indice:
-                            detalhe = "LIKE com indice de trigrama"
+                    onde = comando["onde"]
+                    coluna_like = ((onde.get("esquerda") or {}).get("nome") or "").split(".")[-1]
+                    grama = self._indice_grama(meta, coluna_like, (onde.get("direita") or {}).get("valor"))
+                    if grama is not None:
+                        indice = grama["nome"]
+                        detalhe = "LIKE com indice de %s" % (
+                            "trigrama" if grama.get("n", 3) == 3 else "bigrama"
+                        )
                 else:
                     rids = self._plano(meta, comando["onde"])
                     if rids is not None:

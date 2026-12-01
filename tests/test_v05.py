@@ -211,3 +211,35 @@ def test_literal_negativo_no_where_e_no_insert(tmp_path):
     db.execute("UPDATE t SET v = v + -2 WHERE id = 2")
     assert db.execute("SELECT v FROM t WHERE id = 2").linhas == [{"v": 8}]
     db.fechar()
+
+
+def test_indice_bigram_acha_duas_letras(tmp_path):
+    db = _db(tmp_path, "big.db")
+    db.execute("CREATE TABLE p (id INT PRIMARY KEY, nome TEXT)")
+    for indice, nome in enumerate(["banana", "ABACAXI", "Ananindeua", "xyz"], start=1):
+        db.execute("INSERT INTO p VALUES (%d, '%s')" % (indice, nome))
+    db.execute("CREATE INDEX ix_big ON p USING BIGRAM (nome)")
+    assert [linha["nome"] for linha in db.execute("SELECT nome FROM p WHERE nome LIKE '%na%'").linhas] == [
+        "banana",
+        "Ananindeua",
+    ]
+    plano = db.execute("EXPLAIN SELECT nome FROM p WHERE nome LIKE '%na%'").linhas[0]
+    assert plano["indice"] == "ix_big"
+    assert plano["detalhe"] == "LIKE com indice de bigrama"
+    db.execute("DELETE FROM p WHERE id = 1")
+    assert db.execute("SELECT nome FROM p WHERE nome LIKE '%na%'").linhas == [{"nome": "Ananindeua"}]
+    db.fechar()
+
+
+def test_bigram_pede_texto_e_prefere_trigram(tmp_path):
+    db = _db(tmp_path, "big2.db")
+    db.execute("CREATE TABLE p (id INT PRIMARY KEY, nome TEXT, n INT)")
+    with pytest.raises(ErroSQL):
+        db.execute("CREATE INDEX ix ON p USING BIGRAM (n)")
+    for indice, nome in enumerate(["banana", "abacaxi"], start=1):
+        db.execute("INSERT INTO p VALUES (%d, '%s', 0)" % (indice, nome))
+    db.execute("CREATE INDEX ix_big ON p USING BIGRAM (nome)")
+    db.execute("CREATE INDEX ix_tri ON p USING TRIGRAM (nome)")
+    assert db.execute("EXPLAIN SELECT nome FROM p WHERE nome LIKE '%ana%'").linhas[0]["indice"] == "ix_tri"
+    assert db.execute("EXPLAIN SELECT nome FROM p WHERE nome LIKE '%na%'").linhas[0]["indice"] == "ix_big"
+    db.fechar()

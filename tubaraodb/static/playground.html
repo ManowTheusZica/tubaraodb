@@ -1164,8 +1164,9 @@ ORDER BY total DESC;</textarea>
         <h3>Onde o TubarãoDB ganha — busca por substring</h3>
         <p style="font-size:12.9px;color:var(--medio);margin:0 0 14px;max-width:760px">
           <code>LIKE '%texto%'</code> com curinga na frente é o ponto cego de qualquer banco que só indexa prefixo:
-          o SQLite varre a tabela inteira, sempre. O TubarãoDB tem índice <b>TRIGRAM</b> — ele poda os candidatos
-          por pedaços de 3 letras antes de tocar no heap. Abaixo, 8.000 linhas, termo de 4 letras no meio do texto.
+          o SQLite varre a tabela inteira, sempre. O TubarãoDB tem índice <b>TRIGRAM</b> (pedaços de 3 letras) e
+          <b>BIGRAM</b> (de 2) — os dois podam candidatos antes de tocar no heap. Abaixo, 8.000 linhas,
+          termo no meio do texto.
         </p>
         <div class="bench-wrap">
           <table class="bench">
@@ -1188,10 +1189,10 @@ ORDER BY total DESC;</textarea>
               <tr>
               </tr>
               <tr>
-                <td>LIKE '%ab%' — 2 letras (trigram não ajuda)</td>
-                <td class="num perde">322 ms</td>
-                <td class="num vence">2,46 ms</td>
-                <td class="razao">0,008×</td>
+                <td>LIKE '%ou%' — 2 letras (índice BIGRAM)</td>
+                <td class="num vence">0,41 ms</td>
+                <td class="num perde">0,94 ms</td>
+                <td class="razao">2,3×</td>
               </tr>
             </tbody>
           </table>
@@ -1240,7 +1241,7 @@ ORDER BY total DESC;</textarea>
         <div class="grade-limites revelar" style="margin-top:2px">
           <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Catálogo em várias páginas.</b> O JSON encadeia em N páginas; 300 tabelas cabem sem estourar 4&nbsp;KB.</div></div>
           <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Funções de janela.</b> <code>ROW_NUMBER</code>, <code>RANK</code>, <code>DENSE_RANK</code>, <code>LAG</code>, <code>LEAD</code> e agregados com <code>OVER (PARTITION BY ... ORDER BY ...)</code>.</div></div>
-          <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b><code>LIKE '%algo%'</code> com índice.</b> <code>CREATE INDEX ... USING TRIGRAM</code> poda por trigramas em vez de varrer a tabela.</div></div>
+          <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b><code>LIKE '%algo%'</code> com índice.</b> <code>USING TRIGRAM</code> poda por 3 letras e <code>USING BIGRAM</code> por 2 — os dois casos de busca no meio do texto.</div></div>
           <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Snapshot e VACUUM.</b> <code>BEGIN SNAPSHOT</code> congela a leitura; <code>VACUUM</code> reescreve o arquivo e devolve página morta.</div></div>
         </div>
       </div>
