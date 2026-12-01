@@ -42,7 +42,7 @@
   /* --------------------------------------------------------------- header */
   header{position:sticky;top:0;z-index:40;backdrop-filter:blur(16px) saturate(140%);
     background:rgba(6,10,15,.76);border-bottom:1px solid var(--linha)}
-  .barra{display:flex;align-items:center;gap:16px;height:64px}
+  .barra-topo{display:flex;align-items:center;gap:16px;height:64px}
   .marca{display:flex;align-items:center;gap:11px}
   .marca svg{display:block;filter:drop-shadow(0 8px 18px rgba(52,211,153,.35))}
   .marca strong{font-size:15.5px;letter-spacing:.1px;display:block;line-height:1.15}
@@ -354,7 +354,7 @@
 <div id="progresso"></div>
 
 <header>
-  <div class="limite barra">
+  <div class="limite barra-topo">
     <a class="marca" href="#topo" aria-label="TubarãoDB, início">
       <svg width="34" height="34" viewBox="0 0 34 34" fill="none" aria-hidden="true">
         <rect x="1" y="1" width="32" height="32" rx="9" fill="url(#g)"/>
@@ -1086,7 +1086,8 @@ ORDER BY total DESC;</textarea>
     return fetch('/stats').then(function(r){ return r.json(); }).then(function(dados){
       $('ponto-status').classList.remove('off');
       var tabelas = Object.keys(dados.tabelas || {}).length;
-      $('texto-status').textContent = 'online · ' + tabelas + ' tabela(s)';
+      var rotuloTabela = tabelas === 1 ? 'tabela' : 'tabelas';
+      $('texto-status').textContent = 'online · ' + tabelas + ' ' + rotuloTabela;
       $('paginas').textContent = dados.paginas;
       $('tamanho').textContent = bytes(dados.bytes);
       $('wal').textContent = bytes(dados.wal_bytes);
