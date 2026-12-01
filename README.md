@@ -9,6 +9,8 @@ Não é um wrapper. `sqlite3` só aparece no benchmark, como régua.
 
 ![console do TubarãoDB](docs/console.png)
 
+![como funciona](docs/arquitetura.png)
+
 ```
 CREATE TABLE contas (id INT PRIMARY KEY, nome TEXT, saldo REAL, ativo BOOL);
 INSERT INTO contas VALUES (1, 'Ana', 1250.50, true);
