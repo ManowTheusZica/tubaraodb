@@ -5,261 +5,473 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TubarãoDB — banco relacional escrito do zero</title>
 <meta name="description" content="Banco de dados relacional escrito do zero em Python: páginas com checksum, WAL com recuperação após queda, B+tree em disco e parser SQL próprio.">
+<meta name="theme-color" content="#070b10">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 34'%3E%3Crect x='1' y='1' width='32' height='32' rx='9' fill='%2334d399'/%3E%3Cpath d='M9 12h16M9 12v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V12M13 17h8M13 21h5' stroke='%2304120b' stroke-width='2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
   :root{
-    --bg:#070b10; --bg2:#0c121a; --card:#0f1620; --card2:#121b26;
-    --linha:#1d2937; --linha2:#27374a;
-    --texto:#e8eff6; --medio:#a7b6c6; --fraco:#7285a0;
-    --verde:#34d399; --verde2:#10b981; --agua:#38bdf8; --roxo:#a78bfa;
-    --erro:#f87171; --aviso:#fbbf24;
+    --bg:#060a0f; --card:#0d1520; --card2:#101a26; --card3:#0a121b;
+    --linha:#1a2634; --linha2:#243547;
+    --texto:#e9f1f8; --medio:#a4b5c7; --fraco:#6d8199;
+    --verde:#34d399; --verde2:#0f9d6a; --agua:#38bdf8; --roxo:#a78bfa;
+    --erro:#f87171; --aviso:#fbbf24; --rosa:#f472b6;
     --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
     --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;
-    --sombra:0 24px 60px -24px rgba(0,0,0,.9);
+    --sombra:0 30px 70px -30px rgba(0,0,0,.95);
   }
   *{box-sizing:border-box}
-  html{scroll-behavior:smooth}
-  body{
-    margin:0;background:var(--bg);color:var(--texto);font-family:var(--sans);
-    line-height:1.55;-webkit-font-smoothing:antialiased;
-  }
-  body::before{
-    content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+  html{scroll-behavior:smooth;scroll-padding-top:84px}
+  body{margin:0;background:var(--bg);color:var(--texto);font-family:var(--sans);
+    line-height:1.55;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;overflow-x:hidden}
+  body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
     background:
-      radial-gradient(900px 520px at 78% -8%, rgba(56,189,248,.13), transparent 60%),
-      radial-gradient(700px 480px at 12% 4%, rgba(52,211,153,.10), transparent 62%),
-      linear-gradient(rgba(255,255,255,.022) 1px, transparent 1px) 0 0/60px 60px,
-      linear-gradient(90deg, rgba(255,255,255,.022) 1px, transparent 1px) 0 0/60px 60px;
-    mask-image:linear-gradient(#000 0%,#000 55%,transparent 100%);
-  }
-  .limite{max-width:1180px;margin:0 auto;padding:0 22px;position:relative;z-index:1}
-  a{color:inherit}
+      radial-gradient(1000px 560px at 82% -10%, rgba(56,189,248,.14), transparent 62%),
+      radial-gradient(760px 520px at 8% 2%, rgba(52,211,153,.10), transparent 64%),
+      linear-gradient(rgba(255,255,255,.02) 1px, transparent 1px) 0 0/64px 64px,
+      linear-gradient(90deg, rgba(255,255,255,.02) 1px, transparent 1px) 0 0/64px 64px;
+    mask-image:linear-gradient(#000 0%,#000 50%,transparent 100%)}
+  a{color:inherit;text-decoration:none}
+  button{font:inherit}
+  :focus-visible{outline:2px solid var(--agua);outline-offset:2px;border-radius:6px}
+  .limite{max-width:1220px;margin:0 auto;padding:0 24px;position:relative;z-index:1}
+  .pular{position:absolute;left:-9999px;top:0;background:var(--verde);color:#04120b;padding:10px 16px;
+    border-radius:0 0 10px 0;z-index:100;font-weight:700}
+  .pular:focus{left:0}
+  #progresso{position:fixed;top:0;left:0;height:2px;width:0;z-index:60;
+    background:linear-gradient(90deg,var(--agua),var(--verde));transition:width .1s linear}
 
-  /* ---------------------------------------------------------------- topo */
-  header.topo{position:sticky;top:0;z-index:20;backdrop-filter:blur(14px);
-    background:rgba(7,11,16,.72);border-bottom:1px solid var(--linha)}
-  .barra{display:flex;align-items:center;gap:14px;height:62px}
-  .marca{display:flex;align-items:center;gap:11px;text-decoration:none}
-  .logo{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;font-size:19px;
-    background:linear-gradient(140deg,#0ea5e9,#34d399);box-shadow:0 10px 26px -8px rgba(52,211,153,.7)}
-  .marca strong{font-size:15.5px;letter-spacing:.2px}
-  .marca small{display:block;color:var(--fraco);font-size:11px;letter-spacing:.4px;margin-top:-2px}
-  nav.links{margin-left:auto;display:flex;gap:4px;align-items:center}
-  nav.links a{font-size:13px;color:var(--medio);text-decoration:none;padding:7px 11px;border-radius:8px;transition:.15s}
-  nav.links a:hover{background:#131c27;color:var(--texto)}
-  .status{display:flex;align-items:center;gap:7px;font-family:var(--mono);font-size:11.5px;color:var(--medio);
-    border:1px solid var(--linha);background:#0d141d;border-radius:999px;padding:6px 11px;white-space:nowrap}
-  .ponto{width:7px;height:7px;border-radius:50%;background:var(--verde);box-shadow:0 0 10px var(--verde)}
+  /* --------------------------------------------------------------- header */
+  header{position:sticky;top:0;z-index:40;backdrop-filter:blur(16px) saturate(140%);
+    background:rgba(6,10,15,.76);border-bottom:1px solid var(--linha)}
+  .barra{display:flex;align-items:center;gap:16px;height:64px}
+  .marca{display:flex;align-items:center;gap:11px}
+  .marca svg{display:block;filter:drop-shadow(0 8px 18px rgba(52,211,153,.35))}
+  .marca strong{font-size:15.5px;letter-spacing:.1px;display:block;line-height:1.15}
+  .marca small{display:block;color:var(--fraco);font-size:10.8px;letter-spacing:.45px}
+  nav{display:flex;gap:2px;margin-left:auto}
+  nav a{position:relative;font-size:12.8px;color:var(--medio);padding:8px 11px;border-radius:8px;transition:.16s}
+  nav a:hover{color:var(--texto);background:#101a25}
+  nav a.ativo{color:var(--verde)}
+  nav a.ativo::after{content:"";position:absolute;left:11px;right:11px;bottom:2px;height:2px;border-radius:2px;
+    background:linear-gradient(90deg,var(--agua),var(--verde))}
+  .acoes-topo{display:flex;align-items:center;gap:8px;margin-left:6px}
+  .status{display:flex;align-items:center;gap:7px;font-family:var(--mono);font-size:11.2px;color:var(--medio);
+    border:1px solid var(--linha);background:#0a121b;border-radius:999px;padding:6px 11px;white-space:nowrap}
+  .ponto{width:7px;height:7px;border-radius:50%;background:var(--verde);
+    box-shadow:0 0 0 3px rgba(52,211,153,.12),0 0 12px var(--verde)}
   .ponto.off{background:var(--erro);box-shadow:0 0 10px var(--erro)}
-  @media (max-width:860px){nav.links{display:none}}
+  .icone-btn{display:grid;place-items:center;width:34px;height:34px;border-radius:9px;border:1px solid var(--linha);
+    background:#0a121b;color:var(--medio);transition:.16s}
+  .icone-btn:hover{color:var(--texto);border-color:var(--linha2);background:#101a25}
+  #menu-btn{display:none}
+  @media (max-width:900px){
+    nav{display:none;position:absolute;left:0;right:0;top:64px;flex-direction:column;gap:4px;padding:10px 16px 16px;
+      background:rgba(6,10,15,.98);border-bottom:1px solid var(--linha)}
+    nav.aberto{display:flex}
+    #menu-btn{display:grid}
+    .status{display:none}
+  }
 
-  /* ------------------------------------------------------------------ hero */
-  .hero{padding:72px 0 34px;position:relative}
-  .selo-topo{display:inline-flex;align-items:center;gap:8px;font-family:var(--mono);font-size:11.5px;
-    color:var(--verde);background:rgba(52,211,153,.08);border:1px solid rgba(52,211,153,.25);
-    border-radius:999px;padding:6px 12px;letter-spacing:.3px}
-  h1{font-size:clamp(2.1rem,5.2vw,3.9rem);line-height:1.02;letter-spacing:-.035em;margin:20px 0 0;font-weight:800}
-  h1 .grad{background:linear-gradient(100deg,#67e8f9 0%,#34d399 48%,#a7f3d0 100%);
+  /* ----------------------------------------------------------------- hero */
+  .hero{padding:74px 0 26px;display:grid;grid-template-columns:1.05fr .95fr;gap:44px;align-items:center}
+  @media (max-width:1020px){.hero{grid-template-columns:1fr;gap:34px;padding-top:54px}}
+  .selo-topo{display:inline-flex;align-items:center;gap:8px;font-family:var(--mono);font-size:11px;
+    color:var(--verde);background:rgba(52,211,153,.07);border:1px solid rgba(52,211,153,.22);
+    border-radius:999px;padding:6px 12px;letter-spacing:.5px}
+  .selo-topo i{width:6px;height:6px;border-radius:50%;background:var(--verde);box-shadow:0 0 8px var(--verde)}
+  h1{font-size:clamp(2.15rem,4.6vw,3.75rem);line-height:1.02;letter-spacing:-.038em;margin:18px 0 0;font-weight:800}
+  h1 .grad{background:linear-gradient(102deg,#7dd3fc 0%,#34d399 52%,#bbf7d0 100%);
     -webkit-background-clip:text;background-clip:text;color:transparent}
-  .hero p.sub{max-width:680px;color:var(--medio);font-size:16.5px;margin:18px 0 0}
+  .hero p.sub{color:var(--medio);font-size:16px;margin:20px 0 0;max-width:560px}
   .hero p.sub b{color:var(--texto);font-weight:600}
   .cta{display:flex;gap:10px;flex-wrap:wrap;margin-top:26px}
-  .botao{display:inline-flex;align-items:center;gap:8px;text-decoration:none;font-size:13.5px;font-weight:600;
-    border-radius:10px;padding:11px 18px;border:1px solid var(--linha2);color:var(--texto);background:#111a24;transition:.18s}
-  .botao:hover{transform:translateY(-1px);border-color:#38506b;background:#16212d}
-  .botao.forte{background:linear-gradient(135deg,#0f9d6a,#34d399);border-color:transparent;color:#04120b;
-    box-shadow:0 14px 34px -16px rgba(52,211,153,.85)}
-  .botao.forte:hover{filter:brightness(1.07)}
-  .metricas{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:44px}
-  @media (max-width:760px){.metricas{grid-template-columns:repeat(2,1fr)}}
-  .metrica{background:linear-gradient(180deg,rgba(255,255,255,.028),rgba(255,255,255,0)),var(--card);
-    border:1px solid var(--linha);border-radius:14px;padding:15px 16px}
-  .metrica .valor{font-family:var(--mono);font-size:23px;font-weight:700;letter-spacing:-.5px}
-  .metrica .valor span{font-size:12.5px;color:var(--fraco);font-weight:500;margin-left:3px}
-  .metrica .rotulo{font-size:11.5px;color:var(--fraco);margin-top:3px;letter-spacing:.25px}
-  .metrica.agua .valor{color:var(--agua)} .metrica.verde .valor{color:var(--verde)}
-  .metrica.roxo .valor{color:var(--roxo)}
+  .botao{display:inline-flex;align-items:center;gap:8px;font-size:13.4px;font-weight:600;border-radius:10px;
+    padding:11px 18px;border:1px solid var(--linha2);color:var(--texto);background:#0f1824;transition:.18s}
+  .botao:hover{transform:translateY(-1px);border-color:#33506b;background:#132030}
+  .botao.forte{background:linear-gradient(135deg,var(--verde2),var(--verde));border-color:transparent;color:#04120b;
+    box-shadow:0 16px 36px -18px rgba(52,211,153,.9)}
+  .botao.forte:hover{filter:brightness(1.06)}
+  .botao svg{flex:none}
 
-  /* ---------------------------------------------------------------- secoes */
-  section{padding:56px 0;position:relative;z-index:1}
-  .cabecalho-secao{display:flex;align-items:baseline;gap:14px;margin-bottom:8px}
-  .numero-secao{font-family:var(--mono);font-size:12px;color:var(--verde);letter-spacing:.12em}
-  h2{font-size:clamp(1.35rem,2.6vw,1.85rem);letter-spacing:-.02em;margin:0;font-weight:700}
-  .descr{color:var(--medio);max-width:720px;margin:10px 0 30px;font-size:14.5px}
-  .descr code{font-family:var(--mono);font-size:12.8px;color:#bfe9ff;background:rgba(56,189,248,.08);
-    border:1px solid rgba(56,189,248,.15);border-radius:5px;padding:1px 5px}
+  .terminal{background:linear-gradient(180deg,#0c141d,#080f16);border:1px solid var(--linha);
+    border-radius:14px;box-shadow:var(--sombra);overflow:hidden;font-family:var(--mono);font-size:12.2px}
+  .terminal-topo{display:flex;align-items:center;gap:7px;padding:10px 13px;border-bottom:1px solid var(--linha);
+    background:rgba(255,255,255,.015)}
+  .bolinha{width:10px;height:10px;border-radius:50%;background:#2a3948}
+  .bolinha.v{background:#f87171}.bolinha.a{background:#fbbf24}.bolinha.g{background:#34d399}
+  .terminal-topo span.titulo{margin-left:8px;color:var(--fraco);font-size:11px}
+  .terminal-corpo{padding:14px 16px 16px;line-height:1.85;color:#c3d3e3;min-height:232px}
+  .terminal-corpo .linha{white-space:pre-wrap;word-break:break-word}
+  .terminal-corpo .prompt{color:var(--verde)}
+  .terminal-corpo .cmd{color:#e9f1f8}
+  .terminal-corpo .ok{color:var(--verde)}
+  .terminal-corpo .dim{color:#5f7488}
+  .cursor{display:inline-block;width:7px;height:14px;background:var(--verde);vertical-align:-2px;
+    animation:piscar 1.05s steps(1,end) infinite}
+  @keyframes piscar{50%{opacity:0}}
+  .terminal-pe{display:flex;gap:14px;flex-wrap:wrap;padding:10px 14px;border-top:1px solid var(--linha);
+    background:rgba(255,255,255,.012);font-size:11px;color:var(--fraco)}
+  .terminal-pe b{color:var(--verde);font-weight:600}
 
-  .fluxo{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
-  @media (max-width:900px){.fluxo{grid-template-columns:repeat(2,1fr)}}
-  @media (max-width:560px){.fluxo{grid-template-columns:1fr}}
-  .etapa{position:relative;background:var(--card);border:1px solid var(--linha);border-radius:14px;padding:18px 16px 16px;
-    transition:.2s}
-  .etapa:hover{border-color:#2c435b;transform:translateY(-2px);box-shadow:var(--sombra)}
-  .etapa .indice{font-family:var(--mono);font-size:11px;color:var(--fraco);letter-spacing:.1em}
-  .etapa h3{font-size:14.5px;margin:8px 0 6px;display:flex;align-items:center;gap:8px}
-  .etapa h3 .ponto-cor{width:8px;height:8px;border-radius:3px;background:var(--agua)}
-  .etapa:nth-child(2) h3 .ponto-cor{background:var(--verde)}
-  .etapa:nth-child(3) h3 .ponto-cor{background:var(--roxo)}
-  .etapa:nth-child(4) h3 .ponto-cor{background:var(--aviso)}
-  .etapa p{margin:0;font-size:13px;color:var(--medio)}
-  .etapa code{font-family:var(--mono);font-size:11.5px;color:#bfe9ff;background:rgba(56,189,248,.09);
-    border:1px solid rgba(56,189,248,.18);border-radius:5px;padding:1px 5px}
+  .metricas{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:42px}
+  @media (max-width:1120px){.metricas{grid-template-columns:repeat(2,1fr)}}
+  .metrica{background:linear-gradient(180deg,rgba(255,255,255,.03),transparent),var(--card);
+    border:1px solid var(--linha);border-radius:13px;padding:14px 15px;transition:.2s}
+  .metrica:hover{border-color:var(--linha2);transform:translateY(-2px)}
+  .metrica .valor{font-family:var(--mono);font-size:22px;font-weight:700;letter-spacing:-.6px;line-height:1.2}
+  .metrica .valor span{font-size:12px;color:var(--fraco);font-weight:500;margin-left:2px}
+  .metrica .rotulo{font-size:11px;color:var(--fraco);margin-top:3px}
+  .metrica.verde .valor{color:var(--verde)} .metrica.agua .valor{color:var(--agua)}
+  .metrica.roxo .valor{color:var(--roxo)} .metrica.rosa .valor{color:var(--rosa)}
 
-  .duas{display:grid;grid-template-columns:1.05fr .95fr;gap:16px;margin-top:16px}
-  @media (max-width:900px){.duas{grid-template-columns:1fr}}
-  .bloco{background:var(--card);border:1px solid var(--linha);border-radius:14px;padding:20px}
-  .bloco h3{font-size:13.5px;margin:0 0 14px;color:var(--medio);font-weight:600;letter-spacing:.5px;text-transform:uppercase}
-  ol.compromisso{margin:0;padding:0;list-style:none;counter-reset:passo}
-  ol.compromisso li{position:relative;padding:0 0 14px 34px;font-size:13.2px;color:var(--medio)}
-  ol.compromisso li:last-child{padding-bottom:0}
-  ol.compromisso li::before{counter-increment:passo;content:counter(passo);position:absolute;left:0;top:-1px;
-    width:22px;height:22px;border-radius:7px;display:grid;place-items:center;font-family:var(--mono);font-size:11px;
-    color:var(--verde);background:rgba(52,211,153,.1);border:1px solid rgba(52,211,153,.28)}
-  ol.compromisso li b{color:var(--texto);font-weight:600}
-  .nota{margin-top:14px;padding:12px 14px;border-radius:10px;font-size:12.5px;color:#cfe9dd;
-    background:rgba(52,211,153,.06);border:1px solid rgba(52,211,153,.2)}
-  .nota code{font-family:var(--mono);color:var(--verde)}
-  pre.codigo{margin:0;font-family:var(--mono);font-size:12.2px;line-height:1.75;color:#cbd8e6;
-    background:#0a1017;border:1px solid var(--linha);border-radius:12px;padding:16px 18px;overflow:auto}
-  pre.codigo .kw{color:#67e8f9} pre.codigo .fn{color:#a7f3d0}
-  pre.codigo .cm{color:#5f7285} pre.codigo .st{color:#fcd34d}
+  /* --------------------------------------------------------------- seções */
+  section{padding:64px 0;position:relative;z-index:1;border-top:1px solid rgba(26,38,52,.6)}
+  .cabecalho{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+  .num{font-family:var(--mono);font-size:11px;color:var(--verde);letter-spacing:.16em;
+    border:1px solid rgba(52,211,153,.25);border-radius:6px;padding:4px 8px;background:rgba(52,211,153,.06)}
+  h2{font-size:clamp(1.4rem,2.7vw,1.95rem);letter-spacing:-.025em;margin:0;font-weight:750}
+  .descr{color:var(--medio);max-width:730px;margin:12px 0 32px;font-size:14.6px}
+  .descr code{font-family:var(--mono);font-size:12.6px;color:#bfe9ff;background:rgba(56,189,248,.08);
+    border:1px solid rgba(56,189,248,.16);border-radius:5px;padding:1px 5px}
 
-  .lista-limites{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:4px}
-  @media (max-width:760px){.lista-limites{grid-template-columns:1fr}}
-  .limite-item{display:flex;gap:10px;font-size:13px;color:var(--medio);background:var(--card);
-    border:1px solid var(--linha);border-radius:11px;padding:12px 14px;align-items:flex-start}
-  .limite-item span.marca{color:var(--aviso);font-family:var(--mono);font-size:12px;line-height:1.4}
-  .limite-item span.marca.ok{color:var(--verde)}
-  .limite-item code{font-family:var(--mono);font-size:12px;color:#bfe9ff}
-
-  /* ---------------------------------------------------------------- console */
-  #console{padding-top:40px}
-  .grade{display:grid;grid-template-columns:minmax(300px,43%) 1fr;gap:14px;align-items:start}
-  @media (max-width:980px){.grade{grid-template-columns:1fr}}
-  .painel{background:linear-gradient(180deg,rgba(255,255,255,.025),transparent 60%),var(--card2);
-    border:1px solid var(--linha);border-radius:16px;overflow:hidden;box-shadow:var(--sombra)}
-  .painel-topo{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--linha);
+  /* console */
+  .console-grade{display:grid;grid-template-columns:212px minmax(0,1.15fr) minmax(0,1fr);gap:12px;align-items:start}
+  @media (max-width:1180px){.console-grade{grid-template-columns:190px minmax(0,1fr)}.painel-res{grid-column:1/-1}}
+  @media (max-width:820px){.console-grade{grid-template-columns:1fr}.painel-schema{order:2}}
+  .painel{background:linear-gradient(180deg,rgba(255,255,255,.025),transparent 55%),var(--card2);
+    border:1px solid var(--linha);border-radius:14px;overflow:hidden;box-shadow:var(--sombra);
+    display:flex;flex-direction:column;min-width:0}
+  .painel-topo{display:flex;align-items:center;gap:8px;padding:11px 13px;border-bottom:1px solid var(--linha);
     background:rgba(255,255,255,.012)}
-  .painel-topo h3{font-size:11.5px;margin:0;color:var(--fraco);font-weight:600;letter-spacing:.9px;text-transform:uppercase}
-  .painel-acoes{margin-left:auto;display:flex;gap:7px}
-  button{font:inherit;font-size:12.3px;cursor:pointer;border-radius:9px;border:1px solid var(--linha2);
-    background:#131d28;color:var(--texto);padding:7px 12px;transition:.16s}
-  button:hover{border-color:#37516b;background:#17222f}
-  button:active{transform:translateY(1px)}
-  button.principal{background:linear-gradient(135deg,#0f9d6a,#34d399);border-color:transparent;color:#04120b;font-weight:700}
-  button.principal:hover{filter:brightness(1.08)}
-  button:disabled{opacity:.55;cursor:not-allowed;transform:none}
-  textarea{display:block;width:100%;min-height:280px;resize:vertical;border:0;outline:0;background:transparent;
-    color:var(--texto);font-family:var(--mono);font-size:13.4px;line-height:1.65;padding:15px 16px}
-  .rodape-editor{display:flex;gap:8px;flex-wrap:wrap;padding:11px 14px;border-top:1px solid var(--linha)}
-  .chip{font-family:var(--mono);font-size:11.3px;color:var(--agua);background:rgba(56,189,248,.07);
-    border:1px solid rgba(56,189,248,.22);border-radius:999px;padding:5px 10px;cursor:pointer;transition:.15s}
-  .chip:hover{background:rgba(56,189,248,.15);border-color:rgba(56,189,248,.45)}
-  .saida{min-height:280px;max-height:460px;overflow:auto}
-  .vazio{padding:34px 22px;color:var(--fraco);font-size:13px;text-align:center;line-height:1.7}
-  .vazio kbd{font-family:var(--mono);font-size:11.5px;background:#182432;border:1px solid var(--linha2);
-    border-bottom-width:2px;border-radius:5px;padding:1px 6px;color:var(--texto)}
-  table{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:12.4px}
-  th{position:sticky;top:0;text-align:left;background:#131d28;color:var(--fraco);font-weight:600;
-    padding:9px 13px;border-bottom:1px solid var(--linha);white-space:nowrap;z-index:1}
-  td{padding:8px 13px;border-bottom:1px solid rgba(29,41,55,.65);white-space:nowrap}
-  tr:hover td{background:rgba(56,189,248,.045)}
-  td.nulo{color:#5b6c80;font-style:italic}
-  .faixa{display:flex;gap:14px;flex-wrap:wrap;padding:10px 15px;border-top:1px solid var(--linha);
-    font-family:var(--mono);font-size:11.8px;color:var(--fraco)}
+  .painel-topo h3{font-size:10.8px;margin:0;color:var(--fraco);font-weight:600;letter-spacing:1px;
+    text-transform:uppercase;white-space:nowrap}
+  .painel-acoes{margin-left:auto;display:flex;gap:6px;align-items:center}
+  button{font-size:12px;cursor:pointer;border-radius:8px;border:1px solid var(--linha2);
+    background:#121c27;color:var(--texto);padding:6px 11px;transition:.15s;white-space:nowrap}
+  button:hover{border-color:#365269;background:#16222f}
+  button.principal{background:linear-gradient(135deg,var(--verde2),var(--verde));border-color:transparent;
+    color:#04120b;font-weight:700}
+  button.principal:hover{filter:brightness(1.07)}
+  button.ghost{background:transparent}
+  button:disabled{opacity:.55;cursor:not-allowed}
+
+  /* schema */
+  .schema-lista{padding:8px;overflow:auto;max-height:430px}
+  .schema-vazio{padding:14px;color:var(--fraco);font-size:12px;text-align:center;line-height:1.6}
+  .tabela-item{border:1px solid transparent;border-radius:9px;padding:7px 8px;margin-bottom:3px}
+  .tabela-item:hover{background:#0b1520;border-color:var(--linha)}
+  .tabela-item .nome{display:flex;align-items:center;gap:7px;font-family:var(--mono);font-size:12.2px;
+    color:var(--texto);cursor:pointer}
+  .tabela-item .nome svg{color:var(--agua);flex:none}
+  .tabela-item .qtd{margin-left:auto;font-size:10.4px;color:var(--fraco)}
+  .tabela-item ul{list-style:none;margin:6px 0 0;padding:0 0 0 19px}
+  .tabela-item li{display:flex;gap:6px;font-family:var(--mono);font-size:11px;color:var(--fraco);padding:1px 0}
+  .tabela-item li b{color:var(--medio);font-weight:500}
+  .tabela-item li i{font-style:normal;color:#4c6178;font-size:10px;margin-left:auto}
+
+  /* editor */
+  .editor-area{position:relative;display:flex;background:var(--card3);min-height:300px;max-height:440px;overflow:hidden}
+  .gutter{flex:none;width:40px;padding:14px 6px 14px 0;text-align:right;font-family:var(--mono);font-size:12.4px;
+    line-height:1.62;color:#3f5468;background:#081019;border-right:1px solid var(--linha);overflow:hidden;
+    user-select:none;white-space:pre}
+  .codigo-wrap{position:relative;flex:1;min-width:0;overflow:hidden}
+  .realce,.editor{position:absolute;inset:0;margin:0;padding:14px 16px;font-family:var(--mono);font-size:12.8px;
+    line-height:1.62;letter-spacing:0;white-space:pre;overflow:auto;tab-size:2;border:0}
+  .realce{color:#c6d6e6;pointer-events:none;z-index:0}
+  .realce .k{color:#67e8f9} .realce .s{color:#fcd34d} .realce .n{color:#c4b5fd}
+  .realce .c{color:#4f6579;font-style:italic}
+  .editor{color:transparent;background:transparent;caret-color:var(--verde);resize:none;z-index:1;outline:none}
+  .editor::selection{background:rgba(56,189,248,.28);color:transparent}
+  @media (max-width:700px){
+    .limite{padding:0 16px}
+    .hero{padding:44px 0 18px}
+    section{padding:46px 0}
+    .gutter{display:none}
+    .realce,.editor{white-space:pre-wrap;word-break:break-word;font-size:11.9px;padding:12px 13px}
+    .realce{overflow:hidden}
+    .editor{overflow-x:hidden}
+    .editor::-webkit-scrollbar,.realce::-webkit-scrollbar{width:0;height:0}
+    .editor{scrollbar-width:none}
+    .rodape-editor{gap:5px;padding:9px 10px}
+    .painel-acoes button{font-size:11px;padding:5px 9px}
+  }
+  .rodape-editor{display:flex;gap:6px;flex-wrap:wrap;padding:10px 12px;border-top:1px solid var(--linha);
+    background:rgba(255,255,255,.01)}
+  .chip{font-family:var(--mono);font-size:11px;color:var(--agua);background:rgba(56,189,248,.06);
+    border:1px solid rgba(56,189,248,.2);border-radius:999px;padding:4px 9px;cursor:pointer;transition:.14s}
+  .chip:hover{background:rgba(56,189,248,.14);border-color:rgba(56,189,248,.42)}
+  .chip.forte{color:var(--verde);border-color:rgba(52,211,153,.3);background:rgba(52,211,153,.07)}
+
+  /* resultado */
+  .abas{display:flex;gap:2px;padding:0 8px;border-bottom:1px solid var(--linha);background:rgba(255,255,255,.012)}
+  .aba{background:none;border:0;border-bottom:2px solid transparent;border-radius:0;color:var(--fraco);
+    font-size:11.6px;padding:9px 10px;cursor:pointer}
+  .aba:hover{color:var(--texto);background:none;border-color:transparent;border-bottom-color:var(--linha2)}
+  .aba.ativa{color:var(--verde);border-bottom-color:var(--verde)}
+  .saida{min-height:270px;max-height:430px;overflow:auto;position:relative}
+  .vazio{padding:38px 22px;color:var(--fraco);font-size:12.6px;text-align:center;line-height:1.8}
+  .vazio svg{display:block;margin:0 auto 12px;color:#2b3d4f}
+  .vazio .ok{color:var(--verde);font-weight:600}
+  kbd{font-family:var(--mono);font-size:11px;background:#16222f;border:1px solid var(--linha2);
+    border-bottom-width:2px;border-radius:5px;padding:1px 5px;color:var(--texto)}
+  table{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:12.1px}
+  thead th{position:sticky;top:0;text-align:left;background:#101a25;color:var(--fraco);font-weight:600;
+    padding:8px 12px;border-bottom:1px solid var(--linha);white-space:nowrap;z-index:1}
+  td{padding:7px 12px;border-bottom:1px solid rgba(26,38,52,.65);white-space:nowrap}
+  tbody tr:nth-child(even) td{background:rgba(255,255,255,.012)}
+  tbody tr:hover td{background:rgba(56,189,248,.05)}
+  td.nulo{color:#54687d;font-style:italic}
+  td.num{color:#bfe9ff}
+  pre.json{margin:0;padding:14px;font-family:var(--mono);font-size:12px;line-height:1.6;color:#bfe9ff;
+    white-space:pre-wrap;word-break:break-word}
+  .faixa{display:flex;gap:13px;flex-wrap:wrap;padding:9px 13px;border-top:1px solid var(--linha);
+    font-family:var(--mono);font-size:11.2px;color:var(--fraco);background:rgba(255,255,255,.01)}
   .faixa b{color:var(--verde);font-weight:600}
-  .erro{margin:14px;padding:12px 14px;border-radius:11px;background:rgba(248,113,113,.07);
-    border:1px solid rgba(248,113,113,.32);color:#fecaca;font-family:var(--mono);font-size:12.3px;white-space:pre-wrap}
-  .ok{color:var(--verde)}
-  .pipoca{animation:pipoca .45s ease}
-  @keyframes pipoca{from{opacity:.25;transform:translateY(3px)}to{opacity:1;transform:none}}
-  .giro{width:12px;height:12px;border:2px solid rgba(4,18,11,.35);border-top-color:#04120b;border-radius:50%;
-    display:inline-block;animation:girar .7s linear infinite;margin-right:6px;vertical-align:-1px}
+  .erro{margin:12px;padding:12px 14px;border-radius:10px;background:rgba(248,113,113,.06);
+    border:1px solid rgba(248,113,113,.3);color:#fecaca;font-family:var(--mono);font-size:11.8px;
+    white-space:pre-wrap;line-height:1.65}
+  .pipoca{animation:pipoca .4s ease}
+  @keyframes pipoca{from{opacity:.2;transform:translateY(4px)}to{opacity:1;transform:none}}
+  .giro{width:11px;height:11px;border:2px solid rgba(4,18,11,.3);border-top-color:#04120b;border-radius:50%;
+    display:inline-block;animation:girar .7s linear infinite;margin-right:5px;vertical-align:-1px}
   @keyframes girar{to{transform:rotate(360deg)}}
-  .revelar{opacity:0;transform:translateY(14px);transition:opacity .5s ease,transform .5s ease}
+
+  /* arquitetura */
+  .fluxo{display:grid;grid-template-columns:repeat(4,1fr);gap:11px}
+  @media (max-width:960px){.fluxo{grid-template-columns:repeat(2,1fr)}}
+  @media (max-width:560px){.fluxo{grid-template-columns:1fr}}
+  .etapa{background:var(--card);border:1px solid var(--linha);border-radius:13px;padding:17px 15px;transition:.2s;
+    position:relative;overflow:hidden}
+  .etapa::before{content:"";position:absolute;inset:0 auto 0 0;width:2px;background:var(--agua);opacity:.7}
+  .etapa:nth-child(2)::before{background:var(--verde)}
+  .etapa:nth-child(3)::before{background:var(--roxo)}
+  .etapa:nth-child(4)::before{background:var(--aviso)}
+  .etapa:hover{transform:translateY(-2px);border-color:var(--linha2);box-shadow:0 22px 44px -28px #000}
+  .etapa .indice{font-family:var(--mono);font-size:10.4px;color:var(--fraco);letter-spacing:.1em}
+  .etapa h3{font-size:14px;margin:7px 0 6px;display:flex;align-items:center;gap:8px}
+  .etapa h3 svg{flex:none;color:var(--agua)}
+  .etapa:nth-child(2) h3 svg{color:var(--verde)} .etapa:nth-child(3) h3 svg{color:var(--roxo)}
+  .etapa:nth-child(4) h3 svg{color:var(--aviso)}
+  .etapa p{margin:0;font-size:12.7px;color:var(--medio)}
+  .etapa code{font-family:var(--mono);font-size:11.2px;color:#bfe9ff;background:rgba(56,189,248,.09);
+    border:1px solid rgba(56,189,248,.16);border-radius:4px;padding:0 4px}
+
+  .duas{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
+  @media (max-width:920px){.duas{grid-template-columns:1fr}}
+  .bloco{background:var(--card);border:1px solid var(--linha);border-radius:13px;padding:18px;min-width:0}
+  .bloco h3{font-size:11px;margin:0 0 13px;color:var(--fraco);font-weight:600;letter-spacing:1px;text-transform:uppercase}
+  pre.codigo{margin:0;font-family:var(--mono);font-size:11.9px;line-height:1.8;color:#cbd8e6;
+    background:#080f16;border:1px solid var(--linha);border-radius:10px;padding:14px 16px;overflow:auto}
+  pre.codigo .kw{color:#67e8f9} pre.codigo .fn{color:#86efac} pre.codigo .cm{color:#4f6579}
+  pre.codigo .st{color:#fcd34d} pre.codigo .dim{color:#5c7186}
+  .nota{margin-top:12px;padding:11px 13px;border-radius:9px;font-size:12.2px;color:#cfe9dd;line-height:1.65;
+    background:rgba(52,211,153,.05);border:1px solid rgba(52,211,153,.18)}
+  .nota code{font-family:var(--mono);color:var(--verde)}
+  .nota.aviso{color:#fde8c8;background:rgba(251,191,36,.05);border-color:rgba(251,191,36,.2)}
+  .nota.aviso code{color:var(--aviso)}
+
+  /* commit */
+  .linha-tempo{position:relative;margin:0;padding:0 0 0 34px;list-style:none}
+  .linha-tempo::before{content:"";position:absolute;left:11px;top:6px;bottom:6px;width:1px;
+    background:linear-gradient(180deg,var(--verde),rgba(52,211,153,.12))}
+  .linha-tempo li{position:relative;padding:0 0 18px}
+  .linha-tempo li:last-child{padding-bottom:0}
+  .linha-tempo li::before{content:"";position:absolute;left:-27px;top:5px;width:9px;height:9px;border-radius:50%;
+    background:var(--bg);border:2px solid var(--verde);box-shadow:0 0 0 3px rgba(52,211,153,.08)}
+  .linha-tempo h4{margin:0 0 3px;font-size:13px;font-weight:650}
+  .linha-tempo p{margin:0;font-size:12.6px;color:var(--medio)}
+  .linha-tempo code{font-family:var(--mono);font-size:11.4px;color:#bfe9ff}
+  .selos-check{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px}
+  @media (max-width:520px){.selos-check{grid-template-columns:1fr}}
+  .selo-check{display:flex;gap:8px;align-items:flex-start;background:#0a121b;border:1px solid var(--linha);
+    border-radius:9px;padding:10px 11px;font-size:12px;color:var(--medio)}
+  .selo-check svg{flex:none;color:var(--verde);margin-top:1px}
+
+  /* numeros */
+  .grafico{display:flex;flex-direction:column;gap:16px;margin-top:4px}
+  .barra-item .titulo{display:flex;justify-content:space-between;gap:10px;font-size:12.2px;color:var(--medio);
+    margin-bottom:8px}
+  .barra-item .titulo em{font-style:normal;font-size:10.2px;color:#54687d;letter-spacing:.07em;
+    text-transform:uppercase;white-space:nowrap}
+  .linha-barra{display:grid;grid-template-columns:56px minmax(0,1fr) 74px;align-items:center;gap:9px;
+    margin-bottom:5px}
+  .linha-barra .rot{font-size:11px;color:var(--fraco)}
+  .linha-barra .rot.t{color:var(--verde)}
+  .linha-barra .rot.s{color:var(--agua)}
+  .linha-barra .val{font-family:var(--mono);font-size:11.4px;color:var(--texto);text-align:right}
+  .barra{height:9px;border-radius:5px;background:#0a121b;overflow:hidden;position:relative}
+  .barra i{display:block;height:100%;border-radius:5px;transition:width 1s cubic-bezier(.2,.8,.2,1);width:0}
+  .barra.tub i{background:linear-gradient(90deg,#0f9d6a,#34d399)}
+  .barra.sql i{background:linear-gradient(90deg,#1e5f8a,#38bdf8)}
+  .legenda{display:flex;gap:14px;font-size:11px;color:var(--fraco);margin-top:10px;flex-wrap:wrap}
+  .legenda span{display:flex;align-items:center;gap:6px}
+  .legenda i{width:9px;height:9px;border-radius:3px;display:inline-block}
+  .legenda .t{background:var(--verde)} .legenda .s{background:var(--agua)}
+  @media (max-width:420px){
+    .linha-barra{grid-template-columns:52px minmax(0,1fr) 66px}
+    .barra-item .titulo em{display:none}
+  }
+
+  /* limites */
+  .grade-limites{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  @media (max-width:920px){.grade-limites{grid-template-columns:1fr 1fr}}
+  @media (max-width:600px){.grade-limites{grid-template-columns:1fr}}
+  .limite-card{background:var(--card);border:1px solid var(--linha);border-radius:11px;padding:13px 14px;
+    font-size:12.6px;color:var(--medio);display:flex;gap:9px;align-items:flex-start}
+  .limite-card svg{flex:none;color:var(--aviso);margin-top:2px}
+  .limite-card code{font-family:var(--mono);font-size:11.4px;color:#bfe9ff}
+
+  footer{border-top:1px solid var(--linha);padding:30px 0 46px;color:var(--fraco);font-size:12.3px}
+  .rodape-final{display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap;align-items:center}
+  .rodape-final .links{display:flex;gap:14px}
+  .rodape-final a{transition:.15s}
+  .rodape-final a:hover{color:var(--texto)}
+
+  .toast{position:fixed;right:18px;bottom:18px;z-index:70;display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+  .toast div{background:#0f1c28;border:1px solid var(--linha2);border-left:3px solid var(--verde);
+    border-radius:9px;padding:10px 14px;font-size:12.4px;color:var(--texto);box-shadow:var(--sombra);
+    animation:entrar .22s ease}
+  .toast div.falha{border-left-color:var(--erro)}
+  @keyframes entrar{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+  .revelar{opacity:0;transform:translateY(16px);transition:opacity .55s ease,transform .55s ease}
   .revelar.visivel{opacity:1;transform:none}
   @media (prefers-reduced-motion:reduce){
     *{animation:none!important;transition:none!important;scroll-behavior:auto!important}
     .revelar{opacity:1;transform:none}
   }
-
-  footer{border-top:1px solid var(--linha);margin-top:50px;padding:26px 0 40px;color:var(--fraco);font-size:12.5px}
-  .rodape-final{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:center}
-  .rodape-final a{color:var(--medio);text-decoration:none;border-bottom:1px solid transparent}
-  .rodape-final a:hover{color:var(--texto);border-color:var(--linha2)}
 </style>
 </head>
 <body>
+<a class="pular" href="#console">Pular para o console</a>
+<div id="progresso"></div>
 
-<header class="topo">
+<header>
   <div class="limite barra">
-    <a class="marca" href="#topo">
-      <div class="logo">🦈</div>
+    <a class="marca" href="#topo" aria-label="TubarãoDB, início">
+      <svg width="34" height="34" viewBox="0 0 34 34" fill="none" aria-hidden="true">
+        <rect x="1" y="1" width="32" height="32" rx="9" fill="url(#g)"/>
+        <path d="M9 12h16M9 12v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V12M13 17h8M13 21h5"
+              stroke="#04120b" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+        <defs><linearGradient id="g" x1="0" y1="0" x2="34" y2="34">
+          <stop stop-color="#38bdf8"/><stop offset="1" stop-color="#34d399"/></linearGradient></defs>
+      </svg>
       <div>
         <strong>TubarãoDB</strong>
-        <small>banco relacional escrito do zero</small>
+        <small>engine relacional, do zero</small>
       </div>
     </a>
-    <nav class="links">
+
+    <nav id="nav" aria-label="Seções">
       <a href="#console">Console</a>
-      <a href="#como-funciona">Como funciona</a>
-      <a href="#commit">Commit</a>
+      <a href="#como-funciona">Arquitetura</a>
+      <a href="#commit">Durabilidade</a>
       <a href="#numeros">Números</a>
       <a href="#limites">Limites</a>
     </nav>
-    <div class="status">
-      <span class="ponto" id="ponto-status"></span>
-      <span id="texto-status">conectando…</span>
+
+    <div class="acoes-topo">
+      <div class="status"><span class="ponto" id="ponto-status"></span><span id="texto-status">conectando…</span></div>
+      <a class="icone-btn" href="https://github.com/ManowTheusZica/tubaraodb" target="_blank" rel="noopener" aria-label="GitHub">
+        <svg width="17" height="17" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A7.995 7.995 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+      </a>
+      <button class="icone-btn" id="menu-btn" aria-label="Abrir menu" aria-expanded="false">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" stroke-linecap="round"/></svg>
+      </button>
     </div>
   </div>
 </header>
 
 <main id="topo">
-
   <div class="limite">
     <div class="hero">
-      <div class="selo-topo">● MOTOR PRÓPRIO, SEM SQLITE EMBUTIDO</div>
-      <h1>Um banco relacional<br><span class="grad">de baixo para cima.</span></h1>
-      <p class="sub">
-        O TubarãoDB implementa cada camada que um banco de verdade precisa:
-        <b>páginas de 4&nbsp;KB com checksum</b>, <b>write-ahead log</b> que sobrevive a queda no meio da escrita,
-        <b>árvore B+</b> para a chave primária, <b>parser SQL</b> próprio e um executor que decide entre índice e varredura.
-        Nenhuma biblioteca de armazenamento, nenhum atalho.
-      </p>
-      <div class="cta">
-        <a class="botao forte" href="#console">Abrir console ↓</a>
-        <a class="botao" href="https://github.com/ManowTheusZica/tubaraodb" target="_blank" rel="noopener">Ver código no GitHub ↗</a>
+      <div>
+        <div class="selo-topo"><i></i>MOTOR PRÓPRIO · SEM SQLITE EMBUTIDO</div>
+        <h1>Um banco relacional<br><span class="grad">de baixo para cima.</span></h1>
+        <p class="sub">
+          Páginas de <b>4 KB com checksum</b>, <b>write-ahead log</b> que sobrevive a queda no meio da escrita,
+          <b>árvore B+</b> para a chave primária e um <b>parser SQL</b> escrito à mão. Nenhuma biblioteca de
+          armazenamento, nenhum atalho.
+        </p>
+        <div class="cta">
+          <a class="botao forte" href="#console">
+            Abrir console
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 5v14M5 12l7 7 7-7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </a>
+          <a class="botao" href="https://github.com/ManowTheusZica/tubaraodb" target="_blank" rel="noopener">
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A7.995 7.995 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+            Código-fonte
+          </a>
+        </div>
+
+        <div class="metricas">
+          <div class="metrica verde"><div class="valor" data-contar="123">0</div><div class="rotulo">testes passando</div></div>
+          <div class="metrica agua"><div class="valor" data-contar="92" data-sufixo="%">0</div><div class="rotulo">de cobertura</div></div>
+          <div class="metrica roxo"><div class="valor">0</div><div class="rotulo">dependências</div></div>
+          <div class="metrica rosa"><div class="valor">0,10<span>ms</span></div><div class="rotulo">busca por chave</div></div>
+        </div>
       </div>
 
-      <div class="metricas">
-        <div class="metrica verde"><div class="valor" data-contar="123">0</div><div class="rotulo">testes passando</div></div>
-        <div class="metrica agua"><div class="valor" data-contar="92" data-sufixo="%">0</div><div class="rotulo">de cobertura</div></div>
-        <div class="metrica roxo"><div class="valor">0</div><div class="rotulo">dependências de runtime</div></div>
-        <div class="metrica"><div class="valor">0,10<span>ms</span></div><div class="rotulo">busca por chave (B+tree)</div></div>
+      <div class="terminal" aria-hidden="true">
+        <div class="terminal-topo">
+          <span class="bolinha v"></span><span class="bolinha a"></span><span class="bolinha g"></span>
+          <span class="titulo">tubarao@local — session 01</span>
+        </div>
+        <div class="terminal-corpo">
+          <div class="linha"><span class="prompt">tubarao&gt;</span> <span class="cmd">INSERT INTO contas VALUES (1,'Ana',1250.50,true);</span></div>
+          <div class="linha dim">  parser ....... ok, 1 comando, AST válida</div>
+          <div class="linha dim">  planejador ... chave primária → B+tree</div>
+          <div class="linha dim">  heap ........ rid 2:0, 31 bytes</div>
+          <div class="linha dim">  wal ......... página 3 + commit, fsync</div>
+          <div class="linha ok">  commit ok — 1 linha, 1,8 ms</div>
+          <div class="linha"><span class="prompt">tubarao&gt;</span> <span class="cmd">SELECT nome FROM contas WHERE id = 1;</span></div>
+          <div class="linha dim">  B+tree ...... altura 1, 0,10 ms</div>
+          <div class="linha">  Ana</div>
+          <div class="linha"><span class="prompt">tubarao&gt;</span> <span class="cursor"></span></div>
+        </div>
+        <div class="terminal-pe">
+          <span>páginas <b id="pe-paginas">—</b></span>
+          <span>arquivo <b id="pe-arquivo">—</b></span>
+          <span>wal <b id="pe-wal">—</b></span>
+        </div>
       </div>
     </div>
   </div>
 
-  <!-- ------------------------------------------------------------ CONSOLE -->
+  <!-- ============================================================ CONSOLE -->
   <div class="limite" id="console">
     <section>
-      <div class="cabecalho-secao"><span class="numero-secao">01 — CONSOLE</span></div>
-      <h2>Escreva SQL de verdade, rodando no motor</h2>
+      <div class="cabecalho"><span class="num">01</span></div>
+      <h2>Console — SQL de verdade, rodando no motor</h2>
       <p class="descr">
-        Cada comando aqui passa pelo parser, pelo planejador e pelo WAL — é o mesmo caminho de uma aplicação real.
-        Pode criar tabela, inserir, atualizar, apagar e consultar. Nada é simulado no navegador.
+        Cada comando atravessa parser, planejador e WAL, igual a uma aplicação real. Crie, insira, consulte,
+        atualize e apague. O painel da esquerda mostra o schema vivo do banco; clique numa tabela para puxar os dados.
       </p>
 
-      <div class="grade">
+      <div class="console-grade">
+        <aside class="painel painel-schema">
+          <div class="painel-topo">
+            <h3>Schema</h3>
+            <div class="painel-acoes"><button class="ghost" id="recarregar-schema" title="Recarregar">↻</button></div>
+          </div>
+          <div class="schema-lista" id="schema">
+            <div class="schema-vazio">carregando…</div>
+          </div>
+        </aside>
+
         <div class="painel">
           <div class="painel-topo">
-            <h3>SQL</h3>
+            <h3>Editor</h3>
             <div class="painel-acoes">
-              <button id="limpar" type="button">Limpar</button>
-              <button class="principal" id="executar" type="button">Executar ⏎</button>
+              <button id="limpar">Limpar</button>
+              <button class="principal" id="executar">Executar ⏎</button>
             </div>
           </div>
-          <textarea id="editor" spellcheck="false" autocomplete="off">-- rode quantas vezes quiser: o roteiro recria a tabela do zero
-DROP TABLE IF EXISTS contas;
+          <div class="editor-area">
+            <div class="gutter" id="gutter">1</div>
+            <div class="codigo-wrap">
+              <pre class="realce" id="realce" aria-hidden="true"></pre>
+              <textarea class="editor" id="editor" spellcheck="false" autocapitalize="off" autocomplete="off"
+                aria-label="Editor SQL" wrap="off">DROP TABLE IF EXISTS contas;
 
 CREATE TABLE contas (id INT PRIMARY KEY, nome TEXT, saldo REAL, ativo BOOL);
 
@@ -271,32 +483,40 @@ INSERT INTO contas VALUES
 SELECT nome, saldo FROM contas
 WHERE ativo = true
 ORDER BY saldo DESC;</textarea>
+            </div>
+          </div>
           <div class="rodape-editor">
-            <span class="chip" data-sql="SELECT * FROM contas ORDER BY id">tudo</span>
+            <span class="chip forte" data-sql="SELECT * FROM contas ORDER BY id">tudo</span>
             <span class="chip" data-sql="SELECT * FROM contas WHERE saldo > 100">saldo &gt; 100</span>
             <span class="chip" data-sql="SELECT nome FROM contas WHERE nome LIKE 'A%'">like A%</span>
             <span class="chip" data-sql="UPDATE contas SET saldo = saldo + 10 WHERE id = 1">update</span>
             <span class="chip" data-sql="DELETE FROM contas WHERE ativo = false">delete</span>
-            <span class="chip" data-sql="DROP TABLE IF EXISTS contas">drop</span>
-            <span class="chip" data-sql="-- quantas linhas?&#10;SELECT * FROM contas">reset</span>
+            <span class="chip" data-sql="SELECT id, nome FROM contas WHERE id IN (1, 3)">in</span>
           </div>
         </div>
 
-        <div class="painel">
+        <div class="painel painel-res">
           <div class="painel-topo">
             <h3>Resultado</h3>
             <div class="painel-acoes">
-              <button id="copiar" type="button">Copiar SQL</button>
-              <button id="atualizar" type="button">Métricas</button>
+              <button id="copiar" class="ghost" title="Copiar saída">Copiar</button>
+              <button id="baixar" class="ghost" title="Baixar CSV">CSV</button>
             </div>
           </div>
-          <div class="saida" id="resultado">
-            <div class="vazio">Escreva uma consulta e aperte <kbd>Ctrl</kbd> + <kbd>Enter</kbd>.<br>
-              Vários comandos separados por <b>;</b> rodam em sequência.</div>
+          <div class="abas" role="tablist" aria-label="Formato do resultado">
+            <button class="aba ativa" role="tab" aria-selected="true" data-aba="tabela">Tabela</button>
+            <button class="aba" role="tab" aria-selected="false" data-aba="json">JSON</button>
+          </div>
+          <div class="saida" id="resultado" role="tabpanel" aria-live="polite">
+            <div class="vazio">
+              <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10" stroke-linecap="round"/></svg>
+              Rode uma consulta com <kbd>Ctrl</kbd> + <kbd>Enter</kbd>.<br>Vários comandos separados por <b>;</b> executam em sequência.
+            </div>
           </div>
           <div class="faixa">
             <span>tempo <b id="tempo">—</b></span>
             <span>linhas <b id="linhas">—</b></span>
+            <span>comandos <b id="comandos">—</b></span>
             <span>páginas <b id="paginas">—</b></span>
             <span>arquivo <b id="tamanho">—</b></span>
             <span>wal <b id="wal">—</b></span>
@@ -306,102 +526,96 @@ ORDER BY saldo DESC;</textarea>
     </section>
   </div>
 
-  <!-- ------------------------------------------------------- COMO FUNCIONA -->
+  <!-- ======================================================= ARQUITETURA -->
   <div class="limite" id="como-funciona">
     <section>
-      <div class="cabecalho-secao"><span class="numero-secao">02 — ARQUITETURA</span></div>
-      <h2>O caminho de uma consulta, camada por camada</h2>
+      <div class="cabecalho"><span class="num">02</span></div>
+      <h2>O caminho de uma consulta</h2>
       <p class="descr">
-        Quatro peças, cada uma com uma responsabilidade só. É o mesmo desenho de um banco de produção,
-        reduzido ao que dá para ler e auditar.
+        Quatro camadas, cada uma com uma responsabilidade só. É o desenho de um banco de produção
+        reduzido ao que dá para ler e auditar em uma tarde.
       </p>
 
       <div class="fluxo revelar">
         <div class="etapa">
           <div class="indice">01 / ENTRADA</div>
-          <h3><span class="ponto-cor"></span>Parser</h3>
-          <p>Tokeniza o texto, valida a gramática e produz uma AST. Erro de sintaxe carrega a posição exata do problema, não um "erro genérico".</p>
+          <h3><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="m8 6-6 6 6 6M16 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round"/></svg>Parser</h3>
+          <p>Tokeniza, valida a gramática e produz uma AST. Erro de sintaxe traz a posição exata, não um "erro genérico".</p>
         </div>
         <div class="etapa">
           <div class="indice">02 / DECISÃO</div>
-          <h3><span class="ponto-cor"></span>Planejador</h3>
-          <p>Se o filtro é sobre a chave primária, vai de <code>B+tree</code>. Se não, varre o heap. A escolha aparece no tempo de resposta.</p>
+          <h3><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M4 20 20 4M4 4h6m10 16h-6" stroke-linecap="round"/></svg>Planejador</h3>
+          <p>Filtro sobre a chave primária vai de <code>B+tree</code>. O resto varre o heap. A escolha aparece no tempo.</p>
         </div>
         <div class="etapa">
           <div class="indice">03 / DADOS</div>
-          <h3><span class="ponto-cor"></span>Heap + índice</h3>
-          <p>Linhas em <code>slotted pages</code>, com endereço físico <code>(página &lt;&lt; 16) | slot</code>. Update e delete custam uma leitura de página.</p>
+          <h3><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3" stroke-linecap="round"/></svg>Heap + índice</h3>
+          <p>Linhas em <code>slotted pages</code> com endereço físico <code>página&lt;&lt;16 | slot</code>. Update e delete custam uma leitura.</p>
         </div>
         <div class="etapa">
           <div class="indice">04 / DURABILIDADE</div>
-          <h3><span class="ponto-cor"></span>WAL + Pager</h3>
-          <p>Imagem da página vai para o log, com marcador de COMMIT, e só depois para o arquivo. No boot, o log é reaplicado.</p>
+          <h3><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.4 8.3 8 9 4.6-.7 8-4 8-9V6l-8-3Z" stroke-linejoin="round"/><path d="m9 12 2 2 4-4" stroke-linecap="round" stroke-linejoin="round"/></svg>WAL + Pager</h3>
+          <p>Imagem da página no log, com marcador de COMMIT, e só depois no arquivo. No boot, o log é reaplicado.</p>
         </div>
       </div>
 
       <div class="duas">
         <div class="bloco">
-          <h3>O que cada arquivo faz</h3>
-          <pre class="codigo"><span class="cm"># fluxo de um SELECT</span>
-<span class="fn">parser.py</span>      texto → AST
-<span class="fn">engine.py</span>      escolhe índice ou varredura
-   <span class="fn">btree.py</span>    chave → rid (endereço físico)
-   <span class="fn">heap.py</span>     rid → linha em slotted page
-   <span class="fn">rowcodec.py</span> bytes → dicionário tipado
-<span class="fn">pager.py</span>       lê a página e confere o CRC32
-<span class="fn">wal.py</span>         garante o commit mesmo com queda</pre>
+          <h3>Quem faz o quê</h3>
+          <pre class="codigo"><span class="cm"># leitura de uma linha por chave</span>
+<span class="fn">parser.py</span>       texto → AST
+<span class="fn">engine.py</span>       índice ou varredura?
+   <span class="fn">btree.py</span>     chave → rid
+   <span class="fn">heap.py</span>      rid → slot na página
+   <span class="fn">rowcodec.py</span>  bytes → tipos
+<span class="fn">pager.py</span>        CRC32 da página
+<span class="fn">wal.py</span>          commit mesmo com queda</pre>
           <div class="nota">
-            Busca por chave é <code>O(altura da árvore)</code>: 0,10&nbsp;ms com 2.000 linhas e o mesmo com 5.000.
-            Varredura sem índice custa ~4&nbsp;µs por linha — e isso está medido, não estimado.
+            Busca por chave é <code>O(altura)</code>: 0,10&nbsp;ms com 2.000 linhas e 0,10&nbsp;ms com 5.000.
+            Varredura sem índice custa ~4&nbsp;µs por linha — medido, não estimado.
           </div>
         </div>
-
         <div class="bloco">
-          <h3>O que o banco aceita hoje</h3>
+          <h3>Gramática aceita</h3>
           <pre class="codigo"><span class="kw">CREATE TABLE</span> [<span class="kw">IF NOT EXISTS</span>] t (
   id <span class="kw">INT PRIMARY KEY</span>,
   nome <span class="kw">TEXT</span>, saldo <span class="kw">REAL</span>, ativo <span class="kw">BOOL</span>);
 
 <span class="kw">INSERT INTO</span> t [(cols)] <span class="kw">VALUES</span> (...), (...);
-
-<span class="kw">SELECT</span> cols | * <span class="kw">FROM</span> t
-  [<span class="kw">WHERE</span> expr]
-  [<span class="kw">ORDER BY</span> col <span class="kw">ASC</span>|<span class="kw">DESC</span>]
-  [<span class="kw">LIMIT</span> n] [<span class="kw">OFFSET</span> m];
-
-<span class="kw">UPDATE</span> t <span class="kw">SET</span> col = valor [<span class="kw">WHERE</span> expr];
+<span class="kw">SELECT</span> cols | * <span class="kw">FROM</span> t [<span class="kw">WHERE</span> expr]
+  [<span class="kw">ORDER BY</span> col <span class="kw">ASC</span>|<span class="kw">DESC</span>] [<span class="kw">LIMIT</span> n] [<span class="kw">OFFSET</span> m];
+<span class="kw">UPDATE</span> t <span class="kw">SET</span> col = v [<span class="kw">WHERE</span> expr];
 <span class="kw">DELETE FROM</span> t [<span class="kw">WHERE</span> expr];
 <span class="kw">DROP TABLE</span> [<span class="kw">IF EXISTS</span>] t;</pre>
           <div class="nota">
-            Em <code>WHERE</code>: <code>= &lt;&gt; &lt; &gt; &lt;= &gt;=</code>, <code>AND</code>, <code>OR</code>,
-            <code>NOT</code>, parênteses, <code>LIKE</code>, <code>IN</code>, <code>IS [NOT] NULL</code>.
+            Operadores: <code>= &lt;&gt; &lt; &gt; &lt;= &gt;=</code>, <code>AND</code>, <code>OR</code>, <code>NOT</code>,
+            parênteses, <code>LIKE</code>, <code>IN</code>, <code>IS [NOT] NULL</code>.
           </div>
         </div>
       </div>
     </section>
   </div>
 
-  <!-- -------------------------------------------------------------- COMMIT -->
+  <!-- ==================================================== DURABILIDADE -->
   <div class="limite" id="commit">
     <section>
-      <div class="cabecalho-secao"><span class="numero-secao">03 — DURABILIDADE</span></div>
-      <h2>O que acontece entre o Enter e a linha estar salva</h2>
+      <div class="cabecalho"><span class="num">03</span></div>
+      <h2>O commit só existe quando o log está no disco</h2>
       <p class="descr">
-        A parte que quase todo projeto de estudo pula — e a que mais aparece em entrevista.
-        O commit só existe quando o log está no disco.
+        A parte que quase todo projeto de estudo pula — e a que mais aparece em entrevista de backend.
       </p>
 
       <div class="duas">
         <div class="bloco">
-          <h3>Ordem exata do commit</h3>
-          <ol class="compromisso">
-            <li><b>Altera as páginas em memória</b> — heap e B+tree são modificados, nada toca o disco ainda.</li>
-            <li><b>Grava as imagens no WAL</b> — cada página suja vira um registro com CRC32.</li>
-            <li><b>Escreve o marcador de COMMIT</b> — só depois dele o lote é considerado válido.</li>
-            <li><b>fsync no log</b> — a partir daqui a transação está garantida, mesmo se a máquina morrer.</li>
-            <li><b>Copia para o arquivo do banco, fsync, trunca o WAL</b> — checkpoint.</li>
+          <h3>Ordem exata</h3>
+          <ol class="linha-tempo">
+            <li><h4>Altera as páginas em memória</h4><p>Heap e B+tree mudam; nada toca o disco ainda.</p></li>
+            <li><h4>Grava as imagens no WAL</h4><p>Cada página suja vira um registro com <code>CRC32</code>.</p></li>
+            <li><h4>Escreve o marcador de COMMIT</h4><p>Antes dele, o lote inteiro é invisível na recuperação.</p></li>
+            <li><h4>fsync no log</h4><p>A partir daqui a transação está garantida, mesmo se a máquina morrer.</p></li>
+            <li><h4>Checkpoint</h4><p>Copia para o arquivo do banco, <code>fsync</code>, trunca o WAL.</p></li>
           </ol>
-          <div class="nota">
+          <div class="nota aviso">
             Queda entre 3 e 4: o lote não tem marcador, é <b>descartado inteiro</b> no boot.
             Queda entre 4 e 5: o log é reaplicado e o commit aparece. Nunca existe meio comando.
           </div>
@@ -409,29 +623,28 @@ ORDER BY saldo DESC;</textarea>
 
         <div class="bloco">
           <h3>Prova, não promessa</h3>
-          <p style="font-size:13.2px;color:var(--medio);margin:0 0 12px">
+          <p style="font-size:12.8px;color:var(--medio);margin:0 0 12px">
             Um processo insere em loop e é morto com <code style="font-family:var(--mono);color:#bfe9ff">SIGKILL</code>
-            seis vezes, em tempos aleatórios. Para cada rodada, a suíte reabre o arquivo e verifica:
+            seis vezes, em tempos aleatórios. A cada rodada a suíte reabre o arquivo e verifica:
           </p>
-          <div class="lista-limites">
-            <div class="limite-item"><span class="marca ok">✓</span><div>nenhuma página com checksum quebrado</div></div>
-            <div class="limite-item"><span class="marca ok">✓</span><div>nenhum id com buraco no meio</div></div>
-            <div class="limite-item"><span class="marca ok">✓</span><div>nenhuma linha truncada</div></div>
-            <div class="limite-item"><span class="marca ok">✓</span><div>WAL pendente é reaplicado</div></div>
+          <div class="selos-check">
+            <div class="selo-check"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg>nenhuma página com checksum quebrado</div>
+            <div class="selo-check"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg>nenhum id com buraco</div>
+            <div class="selo-check"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg>nenhuma linha truncada</div>
+            <div class="selo-check"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg>WAL pendente reaplicado</div>
           </div>
           <div class="nota">
-            Existe ainda o caso pior: forçar o disco a falhar <b>depois</b> do fsync do log.
-            O dado tem que sobreviver, porque o commit já aconteceu.
+            Caso pior coberto: falha de disco <b>depois</b> do fsync do log. O dado sobrevive, porque o commit já aconteceu.
           </div>
         </div>
       </div>
     </section>
   </div>
 
-  <!-- ------------------------------------------------------------- NUMEROS -->
+  <!-- ========================================================= NÚMEROS -->
   <div class="limite" id="numeros">
     <section>
-      <div class="cabecalho-secao"><span class="numero-secao">04 — NÚMEROS</span></div>
+      <div class="cabecalho"><span class="num">04</span></div>
       <h2>Medido contra o SQLite, sem maquiagem</h2>
       <p class="descr">
         2.000 linhas, um commit por linha, <code>fsync</code> ligado nos dois lados, no mesmo notebook.
@@ -440,75 +653,190 @@ ORDER BY saldo DESC;</textarea>
 
       <div class="duas">
         <div class="bloco">
-          <h3>Onde ganha e onde perde</h3>
-          <pre class="codigo"><span class="cm">operação</span>                  <span class="cm">TubarãoDB</span>      <span class="cm">SQLite</span>
-inserção (1 commit/linha)   328 lin/s     1.141 lin/s
-busca por chave (p50)       <span class="st">0,10 ms</span>       0,01 ms
-busca por chave (p95)       0,13 ms       0,02 ms
-faixa de 50 linhas          0,75 ms       0,10 ms
-update de 100 linhas        119 ms        1,2 ms
-delete de 100 linhas        17 ms         0,4 ms
-arquivo                     148 KB        52 KB</pre>
+          <h3>Comparação direta</h3>
+          <div class="grafico">
+            <div class="barra-item">
+              <div class="titulo"><span>busca por chave (p50)</span><em>menor é melhor</em></div>
+              <div class="linha-barra"><span class="rot t">Tubarão</span><div class="barra tub"><i data-largura="100"></i></div><span class="val">0,10 ms</span></div>
+              <div class="linha-barra"><span class="rot s">SQLite</span><div class="barra sql"><i data-largura="10"></i></div><span class="val">0,01 ms</span></div>
+            </div>
+            <div class="barra-item">
+              <div class="titulo"><span>faixa de 50 linhas</span><em>menor é melhor</em></div>
+              <div class="linha-barra"><span class="rot t">Tubarão</span><div class="barra tub"><i data-largura="100"></i></div><span class="val">0,75 ms</span></div>
+              <div class="linha-barra"><span class="rot s">SQLite</span><div class="barra sql"><i data-largura="13"></i></div><span class="val">0,10 ms</span></div>
+            </div>
+            <div class="barra-item">
+              <div class="titulo"><span>update de 100 linhas</span><em>menor é melhor</em></div>
+              <div class="linha-barra"><span class="rot t">Tubarão</span><div class="barra tub"><i data-largura="100"></i></div><span class="val">119 ms</span></div>
+              <div class="linha-barra"><span class="rot s">SQLite</span><div class="barra sql"><i data-largura="1"></i></div><span class="val">1,2 ms</span></div>
+            </div>
+            <div class="barra-item">
+              <div class="titulo"><span>inserção por segundo</span><em>maior é melhor</em></div>
+              <div class="linha-barra"><span class="rot t">Tubarão</span><div class="barra tub"><i data-largura="29"></i></div><span class="val">328/s</span></div>
+              <div class="linha-barra"><span class="rot s">SQLite</span><div class="barra sql"><i data-largura="100"></i></div><span class="val">1.141/s</span></div>
+            </div>
+          </div>
+          <div class="legenda">
+            <span><i class="t"></i>TubarãoDB, python puro</span>
+            <span><i class="s"></i>SQLite, referência em C</span>
+          </div>
         </div>
+
         <div class="bloco">
-          <h3>Como ler isso sem se enganar</h3>
-          <p style="font-size:13.2px;color:var(--medio);margin:0 0 12px">
+          <h3>Como ler sem se enganar</h3>
+          <p style="font-size:12.9px;color:var(--medio);margin:0 0 12px">
             O SQLite ganha em throughput bruto — são anos de otimização em C contra algumas semanas de Python.
-            O número que importa aqui é outro: a busca por chave <b>não degrada</b> quando a tabela cresce,
+            O número que importa aqui é outro: a busca por chave <b>não degrada</b> com o tamanho da tabela,
             porque o B+tree faz o trabalho. 0,10&nbsp;ms com 2.000 linhas e 0,10&nbsp;ms com 5.000.
           </p>
+          <pre class="codigo"><span class="cm"># saída do bench, 2000 linhas</span>
+<span class="dim">tubarao</span>  insercao 328/s   ponto p50 0,10 ms   faixa 0,75 ms
+<span class="dim">sqlite</span>   insercao 1141/s  ponto p50 0,01 ms   faixa 0,10 ms
+<span class="cm"># cobertura: 92% · testes: 123 · runtime deps: 0</span></pre>
           <div class="nota">
-            Já a varredura sem índice custa ~4&nbsp;µs por linha, o preço de decodificar Python puro.
-            É exatamente por isso que índice existe — e o console mostra a diferença na prática.
+            Varredura sem índice custa ~4&nbsp;µs por linha, o preço de decodificar Python puro.
+            É por isso que índice existe — e o console mostra a diferença na prática.
           </div>
         </div>
       </div>
     </section>
   </div>
 
-  <!-- ------------------------------------------------------------- LIMITES -->
+  <!-- ========================================================= LIMITES -->
   <div class="limite" id="limites">
     <section>
-      <div class="cabecalho-secao"><span class="numero-secao">05 — HONESTIDADE</span></div>
+      <div class="cabecalho"><span class="num">05</span></div>
       <h2>O que ele ainda não faz</h2>
-      <p class="descr">Lista curta e explícita, porque limite escondido vira bug em produção.</p>
+      <p class="descr">Lista curta e explícita. Limite escondido vira bug em produção — e vira pergunta sem resposta em entrevista.</p>
 
-      <div class="lista-limites revelar">
-        <div class="limite-item"><span class="marca">—</span><div>Sem transação multi-comando: cada instrução é uma transação, não existe <code>BEGIN</code>.</div></div>
-        <div class="limite-item"><span class="marca">—</span><div>Um índice só: a chave primária, e apenas em coluna <code>INT</code>.</div></div>
-        <div class="limite-item"><span class="marca">—</span><div>Sem <code>JOIN</code>, <code>GROUP BY</code>, agregação ou subquery.</div></div>
-        <div class="limite-item"><span class="marca">—</span><div>Sem concorrência entre processos: um escritor por arquivo.</div></div>
-        <div class="limite-item"><span class="marca">—</span><div><code>LIKE</code> é case-sensitive e não usa índice.</div></div>
-        <div class="limite-item"><span class="marca">—</span><div>Remoção no B+tree não faz merge: a árvore pode ficar esparsa, mas nunca corrompe.</div></div>
+      <div class="grade-limites revelar">
+        <div class="limite-card"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 8v5M12 17h.01" stroke-linecap="round"/><circle cx="12" cy="12" r="9"/></svg><div>Sem transação multi-comando: cada instrução é uma transação, não existe <code>BEGIN</code>.</div></div>
+        <div class="limite-card"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 8v5M12 17h.01" stroke-linecap="round"/><circle cx="12" cy="12" r="9"/></svg><div>Um índice só: a chave primária, e apenas em coluna <code>INT</code>.</div></div>
+        <div class="limite-card"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 8v5M12 17h.01" stroke-linecap="round"/><circle cx="12" cy="12" r="9"/></svg><div>Sem <code>JOIN</code>, <code>GROUP BY</code>, agregação ou subquery.</div></div>
+        <div class="limite-card"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 8v5M12 17h.01" stroke-linecap="round"/><circle cx="12" cy="12" r="9"/></svg><div>Sem concorrência entre processos: um escritor por arquivo.</div></div>
+        <div class="limite-card"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 8v5M12 17h.01" stroke-linecap="round"/><circle cx="12" cy="12" r="9"/></svg><div><code>LIKE</code> é case-sensitive e não usa índice.</div></div>
+        <div class="limite-card"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 8v5M12 17h.01" stroke-linecap="round"/><circle cx="12" cy="12" r="9"/></svg><div>Remoção no B+tree não faz merge: a árvore pode ficar esparsa, mas nunca corrompe.</div></div>
       </div>
     </section>
   </div>
-
 </main>
 
 <footer>
   <div class="limite rodape-final">
-    <div>TubarãoDB 0.1.0 — motor, parser e WAL próprios. Licença MIT.</div>
-    <div>
-      <a href="https://github.com/ManowTheusZica/tubaraodb" target="_blank" rel="noopener">código</a>
-      &nbsp;·&nbsp;
-      <a href="#topo">voltar ao topo</a>
+    <div>TubarãoDB 0.1.0 · motor, parser e WAL próprios · MIT</div>
+    <div class="links">
+      <a href="https://github.com/ManowTheusZica/tubaraodb" target="_blank" rel="noopener">GitHub</a>
+      <a href="#console">Console</a>
+      <a href="#topo">Topo</a>
     </div>
   </div>
 </footer>
+
+<div class="toast" id="toast" aria-live="polite"></div>
 
 <script>
 (function(){
   "use strict";
 
-  var editor = document.getElementById('editor');
-  var resultado = document.getElementById('resultado');
-  var tempo = document.getElementById('tempo');
-  var linhas = document.getElementById('linhas');
-  var paginas = document.getElementById('paginas');
-  var tamanho = document.getElementById('tamanho');
-  var wal = document.getElementById('wal');
-  var botao = document.getElementById('executar');
+  var $ = function(id){ return document.getElementById(id); };
+  var editor = $('editor'), realce = $('realce'), gutter = $('gutter');
+  var resultado = $('resultado'), botao = $('executar');
+  var ultimoResultado = null, abaAtual = 'tabela';
+
+  var PALAVRAS = ['SELECT','FROM','WHERE','ORDER','BY','LIMIT','OFFSET','ASC','DESC','INSERT','INTO',
+    'VALUES','UPDATE','SET','DELETE','CREATE','TABLE','DROP','PRIMARY','KEY','AND','OR','NOT','NULL',
+    'IS','LIKE','IN','TRUE','FALSE','IF','EXISTS','INT','INTEGER','TEXT','REAL','FLOAT','BOOL','BOOLEAN','VARCHAR'];
+
+  function escapar(texto){
+    return texto.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  function pintar(texto){
+    var saida = '', i = 0, n = texto.length;
+    while (i < n){
+      var c = texto[i];
+      if (c === '-' && texto[i+1] === '-'){
+        var fim = texto.indexOf('\n', i);
+        if (fim === -1) fim = n;
+        saida += '<span class="c">' + escapar(texto.slice(i, fim)) + '</span>';
+        i = fim;
+        continue;
+      }
+      if (c === "'"){
+        var j = i + 1;
+        while (j < n){
+          if (texto[j] === "'"){
+            if (texto[j+1] === "'"){ j += 2; continue; }
+            j += 1; break;
+          }
+          j += 1;
+        }
+        saida += '<span class="s">' + escapar(texto.slice(i, j)) + '</span>';
+        i = j;
+        continue;
+      }
+      if (c >= '0' && c <= '9'){
+        var k = i;
+        while (k < n && /[0-9.]/.test(texto[k])) k += 1;
+        saida += '<span class="n">' + escapar(texto.slice(i, k)) + '</span>';
+        i = k;
+        continue;
+      }
+      if (/[A-Za-z_]/.test(c)){
+        var m = i;
+        while (m < n && /[A-Za-z0-9_]/.test(texto[m])) m += 1;
+        var palavra = texto.slice(i, m);
+        saida += (PALAVRAS.indexOf(palavra.toUpperCase()) !== -1)
+          ? '<span class="k">' + escapar(palavra) + '</span>'
+          : escapar(palavra);
+        i = m;
+        continue;
+      }
+      saida += escapar(c);
+      i += 1;
+    }
+    return saida;
+  }
+
+  function atualizarRealce(){
+    var texto = editor.value;
+    realce.innerHTML = pintar(texto) + '\n';
+    var totalLinhas = texto.split('\n').length;
+    var numeros = [];
+    for (var i = 1; i <= Math.max(totalLinhas, 1); i += 1) numeros.push(i);
+    gutter.textContent = numeros.join('\n');
+    sincronizarRolagem();
+  }
+
+  function sincronizarRolagem(){
+    realce.scrollTop = editor.scrollTop;
+    realce.scrollLeft = editor.scrollLeft;
+    gutter.scrollTop = editor.scrollTop;
+  }
+
+  editor.addEventListener('input', atualizarRealce);
+  editor.addEventListener('scroll', sincronizarRolagem);
+  editor.addEventListener('keydown', function(evento){
+    if (evento.key === 'Tab'){
+      evento.preventDefault();
+      var inicio = editor.selectionStart, fim = editor.selectionEnd;
+      editor.setRangeText('  ', inicio, fim, 'end');
+      atualizarRealce();
+      return;
+    }
+    if ((evento.ctrlKey || evento.metaKey) && evento.key === 'Enter'){
+      evento.preventDefault();
+      executar();
+    }
+  });
+
+  function toast(mensagem, falha){
+    var caixa = document.createElement('div');
+    if (falha) caixa.className = 'falha';
+    caixa.textContent = mensagem;
+    $('toast').appendChild(caixa);
+    setTimeout(function(){ caixa.remove(); }, 2600);
+  }
 
   function bytes(n){
     if (n === undefined || n === null) return '—';
@@ -519,62 +847,76 @@ arquivo                     148 KB        52 KB</pre>
 
   function celula(valor){
     var td = document.createElement('td');
-    if (valor === null || valor === undefined){ td.textContent = 'NULL'; td.className = 'nulo'; }
-    else if (typeof valor === 'boolean'){ td.textContent = valor ? 'true' : 'false'; }
-    else { td.textContent = String(valor); }
+    if (valor === null || valor === undefined){
+      td.textContent = 'NULL'; td.className = 'nulo';
+    } else if (typeof valor === 'boolean'){
+      td.textContent = valor ? 'true' : 'false';
+    } else {
+      td.textContent = String(valor);
+      if (typeof valor === 'number') td.className = 'num';
+    }
     return td;
   }
 
-  function mostrarTabela(colunas, dados){
-    if (!colunas || !colunas.length) return;
+  function tabelaDe(colunas, linhas){
     var tabela = document.createElement('table');
     var thead = document.createElement('thead');
-    var linhaCabecalho = document.createElement('tr');
+    var tr = document.createElement('tr');
     colunas.forEach(function(c){
       var th = document.createElement('th');
       th.textContent = c;
-      linhaCabecalho.appendChild(th);
+      tr.appendChild(th);
     });
-    thead.appendChild(linhaCabecalho);
+    thead.appendChild(tr);
     tabela.appendChild(thead);
-
     var tbody = document.createElement('tbody');
-    dados.forEach(function(linha){
-      var tr = document.createElement('tr');
-      colunas.forEach(function(c){ tr.appendChild(celula(linha[c])); });
-      tbody.appendChild(tr);
+    linhas.forEach(function(linha){
+      var linhaEl = document.createElement('tr');
+      colunas.forEach(function(c){ linhaEl.appendChild(celula(linha[c])); });
+      tbody.appendChild(linhaEl);
     });
     tabela.appendChild(tbody);
-
-    resultado.innerHTML = '';
-    resultado.appendChild(tabela);
+    return tabela;
   }
 
-  function mostrarErro(texto){
+  function renderizar(){
+    if (!ultimoResultado) return;
+    var dados = ultimoResultado;
     resultado.innerHTML = '';
-    var caixa = document.createElement('div');
-    caixa.className = 'erro';
-    caixa.textContent = texto;
-    resultado.appendChild(caixa);
+
+    if (dados.erro){
+      var caixa = document.createElement('div');
+      caixa.className = 'erro';
+      caixa.textContent = dados.erro;
+      resultado.appendChild(caixa);
+      return;
+    }
+    if (!dados.colunas || !dados.colunas.length){
+      var vazio = document.createElement('div');
+      vazio.className = 'vazio';
+      vazio.innerHTML = '<span class="ok">✓</span> ' + escapar(dados.mensagem || 'comando executado');
+      resultado.appendChild(vazio);
+      return;
+    }
+    if (abaAtual === 'json'){
+      var pre = document.createElement('pre');
+      pre.className = 'json';
+      pre.textContent = JSON.stringify(dados.linhas, null, 2);
+      resultado.appendChild(pre);
+    } else {
+      resultado.appendChild(tabelaDe(dados.colunas, dados.linhas));
+    }
   }
 
-  function mostrarMensagem(texto, classe){
-    resultado.innerHTML = '';
-    var caixa = document.createElement('div');
-    caixa.className = 'vazio ' + (classe || 'ok');
-    caixa.textContent = texto;
-    resultado.appendChild(caixa);
-  }
-
-  function animarSaida(){
-    resultado.classList.remove('pipoca');
-    void resultado.offsetWidth;
-    resultado.classList.add('pipoca');
+  function atualizarFaixa(dados){
+    $('tempo').textContent = (dados.ms !== undefined) ? dados.ms.toFixed(2) + ' ms' : '—';
+    $('linhas').textContent = dados.linhas ? dados.linhas.length : (dados.afetadas || 0);
+    $('comandos').textContent = dados.comandos || 1;
   }
 
   function executar(){
     var sql = editor.value.trim();
-    if (!sql) return;
+    if (!sql){ toast('escreva algum SQL primeiro', true); return; }
 
     botao.disabled = true;
     botao.innerHTML = '<span class="giro"></span>Executando';
@@ -583,127 +925,279 @@ arquivo                     148 KB        52 KB</pre>
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({sql: sql})
-    })
-    .then(function(resposta){
-      return resposta.json().then(function(corpo){ return {ok: resposta.ok, corpo: corpo}; });
-    })
-    .then(function(pacote){
-      var dados = pacote.corpo || {};
-      if (!pacote.ok || dados.erro){
-        mostrarErro(dados.erro || 'falha ao executar');
-        tempo.textContent = '—';
-        linhas.textContent = '—';
+    }).then(function(resposta){
+      return resposta.json().then(function(corpo){ return {ok: resposta.ok, status: resposta.status, corpo: corpo}; });
+    }).then(function(pacote){
+      var corpo = pacote.corpo || {};
+      if (!pacote.ok || corpo.erro){
+        ultimoResultado = {erro: corpo.erro || ('HTTP ' + pacote.status)};
+        renderizar();
+        $('tempo').textContent = '—'; $('linhas').textContent = '—';
+        toast('erro no SQL', true);
         return;
       }
-      if (dados.columns && dados.columns.length){
-        mostrarTabela(dados.columns, dados.rows);
-        tempo.textContent = (dados.ms || 0).toFixed(2) + ' ms';
-        linhas.textContent = dados.rows.length + (dados.executed > 1 ? ' / ' + dados.executed + ' cmds' : '');
-      } else {
-        mostrarMensagem(dados.message || 'ok');
-        tempo.textContent = (dados.ms || 0).toFixed(2) + ' ms';
-        linhas.textContent = (dados.rows_affected || 0) + ' afetada(s)';
-      }
-      animarSaida();
-    })
-    .catch(function(erro){
-      mostrarErro('falha de rede: ' + erro);
-    })
-    .then(function(){
+      ultimoResultado = {
+        colunas: corpo.columns || [],
+        linhas: corpo.rows || [],
+        afetadas: corpo.rows_affected || 0,
+        mensagem: corpo.message || '',
+        ms: corpo.ms || 0,
+        comandos: corpo.executed || 1
+      };
+      renderizar();
+      atualizarFaixa(ultimoResultado);
+      resultado.classList.remove('pipoca');
+      void resultado.offsetWidth;
+      resultado.classList.add('pipoca');
+      if (!corpo.columns || !corpo.columns.length) toast(corpo.message || 'ok');
+      carregarSchema();
+    }).catch(function(erro){
+      ultimoResultado = {erro: 'falha de rede: ' + erro};
+      renderizar();
+      toast('sem conexão com o motor', true);
+    }).then(function(){
       botao.disabled = false;
       botao.textContent = 'Executar ⏎';
       atualizarMetricas();
     });
   }
 
+  function csv(){
+    if (!ultimoResultado || !ultimoResultado.colunas || !ultimoResultado.colunas.length) return '';
+    var linhas = [ultimoResultado.colunas.join(';')];
+    ultimoResultado.linhas.forEach(function(linha){
+      linhas.push(ultimoResultado.colunas.map(function(c){
+        var v = linha[c];
+        if (v === null || v === undefined) return '';
+        var texto = String(v).replace(/"/g, '""');
+        return /[;\n"]/.test(texto) ? '"' + texto + '"' : texto;
+      }).join(';'));
+    });
+    return linhas.join('\n');
+  }
+
+  function copiarTexto(texto, mensagem){
+    if (navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(texto).then(function(){ toast(mensagem); }, function(){ toast('não deu para copiar', true); });
+      return;
+    }
+    var area = document.createElement('textarea');
+    area.value = texto;
+    document.body.appendChild(area);
+    area.select();
+    try { document.execCommand('copy'); toast(mensagem); } catch (e) { toast('não deu para copiar', true); }
+    area.remove();
+  }
+
   function atualizarMetricas(){
-    fetch('/stats')
-      .then(function(r){ return r.json(); })
-      .then(function(dados){
-        document.getElementById('ponto-status').classList.remove('off');
-        paginas.textContent = dados.paginas;
-        tamanho.textContent = bytes(dados.bytes);
-        wal.textContent = bytes(dados.wal_bytes);
-        var tabelas = Object.keys(dados.tabelas || {}).length;
-        document.getElementById('texto-status').textContent = 'online · ' + tabelas + ' tabela(s)';
-      })
-      .catch(function(){
-        document.getElementById('ponto-status').classList.add('off');
-        document.getElementById('texto-status').textContent = 'offline';
+    return fetch('/stats').then(function(r){ return r.json(); }).then(function(dados){
+      $('ponto-status').classList.remove('off');
+      var tabelas = Object.keys(dados.tabelas || {}).length;
+      $('texto-status').textContent = 'online · ' + tabelas + ' tabela(s)';
+      $('paginas').textContent = dados.paginas;
+      $('tamanho').textContent = bytes(dados.bytes);
+      $('wal').textContent = bytes(dados.wal_bytes);
+      $('pe-paginas').textContent = dados.paginas;
+      $('pe-arquivo').textContent = bytes(dados.bytes);
+      $('pe-wal').textContent = bytes(dados.wal_bytes);
+    }).catch(function(){
+      $('ponto-status').classList.add('off');
+      $('texto-status').textContent = 'offline';
+    });
+  }
+
+  function carregarSchema(){
+    return fetch('/schema').then(function(r){ return r.json(); }).then(function(dados){
+      var alvo = $('schema');
+      var tabelas = dados.tabelas || {};
+      var nomes = Object.keys(tabelas);
+      alvo.innerHTML = '';
+      if (!nomes.length){
+        alvo.innerHTML = '<div class="schema-vazio">nenhuma tabela ainda.<br>Rode o CREATE TABLE.</div>';
+        return;
+      }
+      nomes.forEach(function(nome){
+        var info = tabelas[nome];
+        var item = document.createElement('div');
+        item.className = 'tabela-item';
+
+        var cabecalho = document.createElement('div');
+        cabecalho.className = 'nome';
+        cabecalho.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10"/></svg>';
+        var rotulo = document.createElement('span');
+        rotulo.textContent = nome;
+        var qtd = document.createElement('span');
+        qtd.className = 'qtd';
+        qtd.textContent = info.linhas + ' linhas';
+        cabecalho.appendChild(rotulo);
+        cabecalho.appendChild(qtd);
+        item.appendChild(cabecalho);
+
+        var lista = document.createElement('ul');
+        (info.colunas || []).forEach(function(coluna){
+          var li = document.createElement('li');
+          var b = document.createElement('b'); b.textContent = coluna.nome;
+          var i = document.createElement('i');
+          i.textContent = (coluna.pk ? 'PK · ' : '') + (coluna.tipo_bruto || '');
+          li.appendChild(b); li.appendChild(i);
+          lista.appendChild(li);
+        });
+        item.appendChild(lista);
+
+        cabecalho.addEventListener('click', function(){
+          var ordem = info.pk ? ' ORDER BY ' + info.pk : '';
+          editor.value = 'SELECT * FROM ' + nome + ordem + ' LIMIT 50;';
+          atualizarRealce();
+          editor.focus();
+          toast('consulta montada para ' + nome);
+        });
+
+        alvo.appendChild(item);
       });
+    }).catch(function(){
+      $('schema').innerHTML = '<div class="schema-vazio">schema indisponível</div>';
+    });
   }
 
   botao.addEventListener('click', executar);
-  document.getElementById('atualizar').addEventListener('click', atualizarMetricas);
-  document.getElementById('limpar').addEventListener('click', function(){
+
+  $('limpar').addEventListener('click', function(){
     editor.value = '';
+    atualizarRealce();
     editor.focus();
-    resultado.innerHTML = '<div class="vazio">Editor limpo. Escreva um comando e rode com <kbd>Ctrl</kbd> + <kbd>Enter</kbd>.</div>';
-    tempo.textContent = '—'; linhas.textContent = '—';
+    ultimoResultado = null;
+    resultado.innerHTML = '<div class="vazio">Editor limpo. <kbd>Ctrl</kbd> + <kbd>Enter</kbd> para rodar.</div>';
+    ['tempo','linhas','comandos'].forEach(function(id){ $(id).textContent = '—'; });
+    toast('editor limpo');
   });
 
-  document.getElementById('copiar').addEventListener('click', function(){
-    var botaoCopiar = this;
-    var texto = editor.value;
-    function pronto(){
-      botaoCopiar.textContent = 'copiado ✓';
-      setTimeout(function(){ botaoCopiar.textContent = 'Copiar SQL'; }, 1400);
-    }
-    if (navigator.clipboard && navigator.clipboard.writeText){
-      navigator.clipboard.writeText(texto).then(pronto, pronto);
+  $('copiar').addEventListener('click', function(){
+    if (!ultimoResultado){ toast('nada para copiar', true); return; }
+    if (ultimoResultado.erro){ copiarTexto(ultimoResultado.erro, 'erro copiado'); return; }
+    if (abaAtual === 'json'){
+      copiarTexto(JSON.stringify(ultimoResultado.linhas, null, 2), 'JSON copiado');
     } else {
-      editor.select();
-      document.execCommand('copy');
-      pronto();
+      copiarTexto(csv(), 'resultado copiado (CSV)');
     }
   });
 
-  editor.addEventListener('keydown', function(evento){
-    if ((evento.ctrlKey || evento.metaKey) && evento.key === 'Enter'){
-      evento.preventDefault();
-      executar();
-    }
+  $('baixar').addEventListener('click', function(){
+    var texto = csv();
+    if (!texto){ toast('nada para exportar', true); return; }
+    var blob = new Blob([texto], {type: 'text/csv;charset=utf-8'});
+    var link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = 'tubarao-resultado.csv';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    toast('CSV baixado');
+  });
+
+  Array.prototype.forEach.call(document.querySelectorAll('.aba'), function(aba){
+    aba.addEventListener('click', function(){
+      Array.prototype.forEach.call(document.querySelectorAll('.aba'), function(outra){
+        outra.classList.remove('ativa');
+        outra.setAttribute('aria-selected', 'false');
+      });
+      aba.classList.add('ativa');
+      aba.setAttribute('aria-selected', 'true');
+      abaAtual = aba.getAttribute('data-aba');
+      renderizar();
+    });
   });
 
   Array.prototype.forEach.call(document.querySelectorAll('.chip'), function(chip){
     chip.addEventListener('click', function(){
       editor.value = chip.getAttribute('data-sql');
+      atualizarRealce();
       editor.focus();
-      editor.setSelectionRange(editor.value.length, editor.value.length);
     });
   });
 
-  function contar(elemento){
-    var alvo = parseInt(elemento.getAttribute('data-contar'), 10) || 0;
-    var sufixo = elemento.getAttribute('data-sufixo') || '';
+  $('recarregar-schema').addEventListener('click', function(){
+    carregarSchema();
+    toast('schema atualizado');
+  });
+
+  var menuBtn = $('menu-btn'), nav = $('nav');
+  menuBtn.addEventListener('click', function(){
+    var aberto = nav.classList.toggle('aberto');
+    menuBtn.setAttribute('aria-expanded', aberto ? 'true' : 'false');
+  });
+  Array.prototype.forEach.call(nav.querySelectorAll('a'), function(link){
+    link.addEventListener('click', function(){ nav.classList.remove('aberto'); });
+  });
+
+  var progresso = $('progresso');
+  var secoes = ['console','como-funciona','commit','numeros','limites'].map(function(id){ return $(id); });
+  function aoRolar(){
+    var altura = document.documentElement.scrollHeight - window.innerHeight;
+    progresso.style.width = (altura > 0 ? (window.scrollY / altura) * 100 : 0) + '%';
+    var referencia = window.scrollY + window.innerHeight * 0.35;
+    var atual = null;
+    secoes.forEach(function(secao){ if (secao && secao.offsetTop <= referencia) atual = secao.id; });
+    Array.prototype.forEach.call(nav.querySelectorAll('a'), function(link){
+      link.classList.toggle('ativo', link.getAttribute('href') === '#' + atual);
+    });
+  }
+  window.addEventListener('scroll', aoRolar, {passive: true});
+  aoRolar();
+
+  Array.prototype.forEach.call(document.querySelectorAll('[data-contar]'), function(el){
+    var alvo = parseInt(el.getAttribute('data-contar'), 10) || 0;
+    var sufixo = el.getAttribute('data-sufixo') || '';
     var inicio = null;
     function passo(agora){
       if (!inicio) inicio = agora;
-      var progresso = Math.min((agora - inicio) / 900, 1);
-      var valor = Math.round(alvo * (1 - Math.pow(1 - progresso, 3)));
-      elemento.textContent = valor + sufixo;
-      if (progresso < 1) requestAnimationFrame(passo);
+      var p = Math.min((agora - inicio) / 850, 1);
+      el.textContent = Math.round(alvo * (1 - Math.pow(1 - p, 3))) + sufixo;
+      if (p < 1) requestAnimationFrame(passo);
     }
     requestAnimationFrame(passo);
+  });
+
+  var barras = document.querySelectorAll('.barra i');
+  if ('IntersectionObserver' in window){
+    var obsBarras = new IntersectionObserver(function(entradas){
+      entradas.forEach(function(entrada){
+        if (entrada.isIntersecting){
+          var alvo = entrada.target;
+          alvo.style.width = (alvo.getAttribute('data-largura') || 0) + '%';
+          obsBarras.unobserve(alvo);
+        }
+      });
+    }, {threshold: 0.3});
+    Array.prototype.forEach.call(barras, function(b){ obsBarras.observe(b); });
+  } else {
+    Array.prototype.forEach.call(barras, function(b){ b.style.width = (b.getAttribute('data-largura') || 0) + '%'; });
   }
-  Array.prototype.forEach.call(document.querySelectorAll('[data-contar]'), contar);
 
   if ('IntersectionObserver' in window){
-    var observador = new IntersectionObserver(function(entradas){
+    var obs = new IntersectionObserver(function(entradas){
       entradas.forEach(function(entrada){
         if (entrada.isIntersecting){
           entrada.target.classList.add('visivel');
-          observador.unobserve(entrada.target);
+          obs.unobserve(entrada.target);
         }
       });
     }, {threshold: 0.12});
-    Array.prototype.forEach.call(document.querySelectorAll('.revelar'), function(el){ observador.observe(el); });
+    Array.prototype.forEach.call(document.querySelectorAll('.revelar'), function(el){ obs.observe(el); });
   } else {
     Array.prototype.forEach.call(document.querySelectorAll('.revelar'), function(el){ el.classList.add('visivel'); });
   }
 
+  function ajustarQuebra(){
+    var modo = window.innerWidth <= 700 ? 'soft' : 'off';
+    if (editor.getAttribute('wrap') !== modo){ editor.setAttribute('wrap', modo); }
+  }
+  ajustarQuebra();
+  window.addEventListener('resize', function(){ ajustarQuebra(); atualizarRealce(); });
+
+  atualizarRealce();
+  carregarSchema();
   atualizarMetricas();
-  setInterval(atualizarMetricas, 15000);
+  setInterval(function(){ atualizarMetricas(); carregarSchema(); }, 20000);
 })();
 </script>
 </body>
