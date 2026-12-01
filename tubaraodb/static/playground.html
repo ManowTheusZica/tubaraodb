@@ -140,7 +140,7 @@
   /* --------------------------------------------------------------- seções */
   section{padding:64px 0;position:relative;z-index:1;border-top:1px solid rgba(26,38,52,.6)}
   .cabecalho{display:flex;align-items:center;gap:12px;margin-bottom:10px}
-  .num{font-family:var(--mono);font-size:11px;color:var(--verde);letter-spacing:.16em;
+  .cabecalho .num{font-family:var(--mono);font-size:11px;color:var(--verde);letter-spacing:.16em;
     border:1px solid rgba(52,211,153,.25);border-radius:6px;padding:4px 8px;background:rgba(52,211,153,.06)}
   h2{font-size:clamp(1.4rem,2.7vw,1.95rem);letter-spacing:-.025em;margin:0;font-weight:750}
   .descr{color:var(--medio);max-width:730px;margin:12px 0 32px;font-size:14.6px}
@@ -484,7 +484,7 @@
   /* -------------------------------------------------------------- seções */
   section{padding:76px 0 8px;border-top:1px solid var(--linha)}
   .cabecalho{margin-bottom:10px}
-  .num{font-family:var(--serifa);font-size:54px;line-height:.9;color:transparent;
+  .cabecalho .num{font-family:var(--serifa);font-size:54px;line-height:.9;color:transparent;
     -webkit-text-stroke:1px var(--linha2);letter-spacing:-.02em}
   h2{font-family:var(--serifa);font-size:clamp(27px,3.1vw,40px);font-weight:600;line-height:1.14;
     letter-spacing:-.02em;margin:0 0 14px;max-width:26ch;text-wrap:balance}
@@ -635,6 +635,7 @@
   .terminal{min-width:0;max-width:100%;width:100%}
   .terminal-corpo{overflow-x:auto}
   .terminal-corpo .linha{white-space:nowrap}
+  table.bench td.num{font-size:12px;letter-spacing:0}
   @media (max-width:700px){
     h1{font-size:clamp(34px,9.4vw,44px);line-height:1.06}
     .hero{padding:64px 0 44px;gap:34px}
@@ -642,7 +643,7 @@
     .metricas{grid-template-columns:1fr 1fr}
     .metrica{padding:18px 14px}
     .metrica .valor{font-size:27px}
-    .num{font-size:42px}
+    .cabecalho .num{font-size:42px}
   }
 
   /* ====================================================== acabamento premium */
@@ -687,7 +688,7 @@
   nav a.ativo::after{left:12px;right:12px}
 
   /* numero da secao com brilho */
-  .num{-webkit-text-stroke:1px rgba(201,242,77,.55);text-shadow:0 0 34px rgba(201,242,77,.18)}
+  .cabecalho .num{-webkit-text-stroke:1px rgba(201,242,77,.55);text-shadow:0 0 34px rgba(201,242,77,.18)}
 
   /* tabela com hover em gradiente */
   tbody tr:hover td{background:linear-gradient(90deg,rgba(201,242,77,.09),rgba(201,242,77,.02))}
@@ -710,6 +711,38 @@
   .botao.forte:hover,button.principal:hover{box-shadow:0 14px 26px -16px rgba(201,242,77,.6)!important}
   .metrica .valor,.metrica.agua .valor,.metrica.rosa .valor,.metrica.roxo .valor,.metrica.verde .valor{color:var(--texto)!important}
   .metrica:first-child .valor{color:var(--verde)!important}
+
+  .regua-nota{margin:10px 0 0;font-family:var(--mono);font-size:9.8px;letter-spacing:.04em;color:#6f6b5f}
+  .linha-barra .medidor{margin:0 10px}
+
+  .bench-wrap{border:1px solid var(--linha);border-radius:4px;overflow:hidden;background:#0f0f0e}
+  table.bench{width:100%;border-collapse:collapse;font-size:12px}
+  table.bench th{font-family:var(--mono);font-size:9.4px;letter-spacing:.14em;text-transform:uppercase;color:var(--fraco);
+    text-align:left;padding:11px 14px;border-bottom:1px solid var(--linha2);background:#151513}
+  table.bench th:nth-child(2),table.bench th:nth-child(3){text-align:right;width:110px}
+  table.bench th:nth-child(4){text-align:right;width:132px}
+  table.bench td{padding:12px 14px;border-bottom:1px solid #1c1c19;color:var(--medio)}
+  table.bench tr:last-child td{border-bottom:0}
+  table.bench td.num{text-align:right;font-family:var(--mono);color:#d7d2c4}
+  table.bench td.vence{color:var(--verde);font-weight:700}
+  table.bench td.perde{opacity:.72}
+  table.bench td.razao{text-align:right;font-family:var(--mono);font-size:10.4px;color:var(--fraco);
+    letter-spacing:.04em;white-space:nowrap}
+  table.bench tbody tr:hover td{background:rgba(201,242,77,.045)}
+
+  .bench-wrap{overflow-x:auto}
+  table.bench{width:100%;table-layout:fixed;min-width:0}
+  table.bench td,table.bench th{overflow:hidden;text-overflow:ellipsis}
+  table.bench th,table.bench td{padding:10px 12px}
+  table.bench td:first-child{white-space:normal}
+  table.bench th:nth-child(2),table.bench th:nth-child(3){width:88px}
+  table.bench th:nth-child(4){width:66px}
+  table.bench td.razao{font-size:10.6px;color:var(--verde);opacity:.85}
+
+  @media (max-width:700px){
+    table.bench{min-width:430px}
+    table.bench td,table.bench th{white-space:normal}
+  }
   @media print{
     header, nav, .painel-schema, .editor-area, .rodape-editor, .abas, .faixa, .pular, #progresso,
     .paleta, .acoes-topo, .hero, .bloco, footer { display:none !important }
@@ -795,7 +828,7 @@
           <div class="metrica verde"><div class="valor" data-contar="193">0</div><div class="rotulo">testes passando</div></div>
           <div class="metrica agua"><div class="valor" data-contar="87" data-sufixo="%">0</div><div class="rotulo">de cobertura</div></div>
           <div class="metrica roxo"><div class="valor">0</div><div class="rotulo">dependências</div></div>
-          <div class="metrica rosa"><div class="valor">0,16<span>ms</span></div><div class="rotulo">busca por chave</div></div>
+          <div class="metrica rosa"><div class="valor">0,17<span>ms</span></div><div class="rotulo">busca por chave</div></div>
         </div>
       </div>
 
@@ -987,7 +1020,7 @@ ORDER BY total DESC;</textarea>
 <span class="fn">pager.py</span>        CRC32 da página
 <span class="fn">wal.py</span>          commit mesmo com queda</pre>
           <div class="nota">
-            Busca por chave é <code>O(altura)</code>: 0,16&nbsp;ms com 2.000 linhas e 0,17&nbsp;ms com 5.000.
+            Busca por chave é <code>O(altura)</code>: 0,17&nbsp;ms com 2.000 linhas e 0,18&nbsp;ms com 5.000.
             Varredura sem índice custa ~4&nbsp;µs por linha — medido, não estimado.
           </div>
         </div>
@@ -1071,31 +1104,40 @@ ORDER BY total DESC;</textarea>
       <div class="duas">
         <div class="bloco">
           <h3>Comparação direta</h3>
-          <div class="grafico">
-            <div class="medidor-item">
-              <div class="titulo"><span>busca por chave (p50)</span><em>menor é melhor</em></div>
-              <div class="linha-barra"><span class="rot t">Tubarão</span><div class="medidor tub"><i data-largura="100"></i></div><span class="val">0,16 ms</span></div>
-              <div class="linha-barra"><span class="rot s">SQLite</span><div class="medidor sql"><i data-largura="6"></i></div><span class="val">0,01 ms</span></div>
-            </div>
-            <div class="medidor-item">
-              <div class="titulo"><span>faixa de 50 linhas</span><em>menor é melhor</em></div>
-              <div class="linha-barra"><span class="rot t">Tubarão</span><div class="medidor tub"><i data-largura="100"></i></div><span class="val">0,94 ms</span></div>
-              <div class="linha-barra"><span class="rot s">SQLite</span><div class="medidor sql"><i data-largura="10"></i></div><span class="val">0,16 ms</span></div>
-            </div>
-            <div class="medidor-item">
-              <div class="titulo"><span>update de 100 linhas</span><em>menor é melhor</em></div>
-              <div class="linha-barra"><span class="rot t">Tubarão</span><div class="medidor tub"><i data-largura="100"></i></div><span class="val">137 ms</span></div>
-              <div class="linha-barra"><span class="rot s">SQLite</span><div class="medidor sql"><i data-largura="1"></i></div><span class="val">1,2 ms</span></div>
-            </div>
-            <div class="medidor-item">
-              <div class="titulo"><span>inserção por segundo</span><em>maior é melhor</em></div>
-              <div class="linha-barra"><span class="rot t">Tubarão</span><div class="medidor tub"><i data-largura="26"></i></div><span class="val">290/s</span></div>
-              <div class="linha-barra"><span class="rot s">SQLite</span><div class="medidor sql"><i data-largura="100"></i></div><span class="val">1.119/s</span></div>
-            </div>
-          </div>
-          <div class="legenda">
-            <span><i class="t"></i>TubarãoDB, python puro</span>
-            <span><i class="s"></i>SQLite, referência em C</span>
+          <div class="bench-wrap">
+            <table class="bench">
+              <thead>
+                <tr><th>Métrica</th><th>TubarãoDB</th><th>SQLite</th><th>Razão</th></tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>busca por chave (p50)</td>
+                  <td class="num perde">0,17 ms</td>
+                  <td class="num vence">0,01 ms</td>
+                  <td class="razao">17×</td>
+                </tr>
+                <tr>
+                  <td>faixa de 50 linhas</td>
+                  <td class="num perde">1,01 ms</td>
+                  <td class="num vence">0,10 ms</td>
+                  <td class="razao">10×</td>
+                </tr>
+                <tr>
+                  <td>update em 100 linhas</td>
+                  <td class="num perde">129 ms</td>
+                  <td class="num vence">0,66 ms</td>
+                  <td class="razao">195×</td>
+                </tr>
+                <tr>
+                  <td>inserção por segundo</td>
+                  <td class="num perde">259/s</td>
+                  <td class="num vence">1.100/s</td>
+                  <td class="razao">4,2×</td>
+                </tr>
+              </tbody>
+            </table>
+            <p class="regua-nota">2000 linhas, um commit por linha, fsync ligado dos dois lados, mesma máquina.
+              Valores em limão = quem ganhou a linha.</p>
           </div>
         </div>
 
@@ -1104,12 +1146,12 @@ ORDER BY total DESC;</textarea>
           <p style="font-size:12.9px;color:var(--medio);margin:0 0 12px">
             O SQLite ganha em throughput bruto — são anos de otimização em C contra algumas semanas de Python.
             O número que importa aqui é outro: a busca por chave <b>não degrada</b> com o tamanho da tabela,
-            porque o B+tree faz o trabalho. 0,16&nbsp;ms com 2.000 linhas e 0,17&nbsp;ms com 5.000.
-            A inserção caiu de 328 para 290 linhas/s porque agora cada escrita mantém <b>todos</b> os índices.
+            porque o B+tree faz o trabalho. 0,17&nbsp;ms com 2.000 linhas e 0,18&nbsp;ms com 5.000.
+            A inserção caiu de 328 para 259 linhas/s porque agora cada escrita mantém <b>todos</b> os índices.
           </p>
           <pre class="codigo"><span class="cm"># saída do bench, 2000 linhas</span>
-<span class="dim">tubarao</span>  insercao 290/s   ponto p50 0,16 ms   faixa 0,94 ms
-<span class="dim">sqlite</span>   insercao 1119/s  ponto p50 0,01 ms   faixa 0,09 ms
+<span class="dim">tubarao</span>  insercao 259/s   ponto p50 0,17 ms   faixa 1,01 ms
+<span class="dim">sqlite</span>   insercao 1100/s  ponto p50 0,01 ms   faixa 0,10 ms
 <span class="cm"># cobertura: 87% · testes: 193 · runtime deps: 0</span></pre>
           <div class="nota">
             Varredura sem índice custa ~4&nbsp;µs por linha, o preço de decodificar Python puro.
@@ -1830,7 +1872,7 @@ ORDER BY total DESC;</textarea>
     requestAnimationFrame(passo);
   });
 
-  var barras = document.querySelectorAll('.barra i');
+  var barras = document.querySelectorAll('.medidor i[data-largura]');
   if ('IntersectionObserver' in window){
     var obsBarras = new IntersectionObserver(function(entradas){
       entradas.forEach(function(entrada){

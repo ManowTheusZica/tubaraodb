@@ -165,7 +165,8 @@ if __name__ == "__main__":
     tubarao = rodar_tubarao(os.path.join(pasta, "tubarao.db"), N, sincronizar)
     sqlite_dados = rodar_sqlite(os.path.join(pasta, "sqlite.db"), N)
 
-    imprimir("TubaraoDB 0.1.0 (fsync=%s)" % sincronizar, tubarao)
+    from tubaraodb.version import __version__ as versao_tubarao
+    imprimir("TubaraoDB %s (fsync=%s)" % (versao_tubarao, sincronizar), tubarao)
     imprimir("sqlite3 (WAL, synchronous=FULL)", sqlite_dados)
 
     print("\nrazao tubarao/sqlite na insercao: %.1fx mais lento" % (tubarao["insercao_ms"] / sqlite_dados["insercao_ms"]))
