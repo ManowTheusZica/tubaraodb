@@ -20,7 +20,7 @@
 <meta name="twitter:title" content="TubarãoDB — banco relacional escrito do zero">
 <meta name="twitter:description" content="Motor SQL do zero em Python: WAL, B+tree, transações, janelas, trigram. Console ao vivo no navegador.">
 <meta name="twitter:image" content="https://github.com/ManowTheusZica/tubaraodb/raw/main/docs/hero.png">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 34'%3E%3Crect x='1' y='1' width='32' height='32' rx='9' fill='%2334d399'/%3E%3Cpath d='M9 12h16M9 12v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V12M13 17h8M13 21h5' stroke='%2304120b' stroke-width='2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 34'%3E%3Crect x='1' y='1' width='32' height='32' rx='9' fill='%23c9f24d'/%3E%3Cpath d='M9 12h16M9 12v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V12M13 17h8M13 21h5' stroke='%2304120b' stroke-width='2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
   :root{
     --bg:#060a0f; --card:#0d1520; --card2:#101a26; --card3:#0a121b;
@@ -386,6 +386,264 @@
   .paleta-caixa li.sel, .paleta-caixa li:hover{background:#132234}
   .paleta-pe{padding:8px 14px;border-top:1px solid var(--linha);font-size:10.6px;color:var(--fraco);
     font-family:var(--mono);display:flex;gap:6px;align-items:center}
+  /* ============================================================ TEMA EDITORIAL
+     Reestilização: preto quente, serifa de revista, verde-limão como único acento.
+     Regras novas vêm depois das antigas, então vencem por ordem de cascata. */
+  :root{
+    --bg:#0b0b0a; --card:#121211; --card2:#161614; --card3:#0e0e0d;
+    --linha:#26251f; --linha2:#3b382e;
+    --texto:#f4f1e8; --medio:#b7b2a4; --fraco:#8a8578;
+    --verde:#c9f24d; --verde2:#a8cf3a; --agua:#e6dfc9; --roxo:#c8b6f2;
+    --erro:#ff6a4d; --aviso:#f0b13c; --rosa:#f2a0b8;
+    --serifa:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;
+  }
+  html{scroll-padding-top:76px}
+  body{background:var(--bg);font-size:16px;line-height:1.62;letter-spacing:.002em}
+  body::before{
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='.35'/%3E%3C/svg%3E");
+    opacity:.05; mask-image:none}
+
+  /* ---------------------------------------------------------------- topo */
+  header{background:rgba(11,11,10,.88);border-bottom:1px solid var(--linha);backdrop-filter:blur(10px)}
+  .barra-topo{height:66px;gap:22px}
+  .marca svg{filter:none;width:30px;height:30px}
+  .marca strong{font-family:var(--serifa);font-size:19px;font-weight:600;letter-spacing:-.01em}
+  .marca small{font-family:var(--mono);font-size:9.4px;letter-spacing:.18em;text-transform:uppercase;color:var(--fraco)}
+  nav a{font-family:var(--mono);font-size:10.6px;letter-spacing:.14em;text-transform:uppercase;color:var(--fraco);
+    padding:9px 2px;margin:0 12px;border-radius:0}
+  nav a:hover{color:var(--texto);background:none}
+  nav a.ativo{color:var(--texto)}
+  nav a.ativo::after{left:0;right:0;bottom:0;height:1px;background:var(--verde);border-radius:0}
+  .status{font-family:var(--mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;
+    border:1px solid var(--linha2);background:transparent;border-radius:2px;padding:7px 10px;color:var(--medio)}
+  .ponto{background:var(--verde);box-shadow:none;width:6px;height:6px}
+  .icone-btn{border-radius:2px;background:transparent;border-color:var(--linha2);width:32px;height:32px}
+  .icone-btn:hover{background:var(--card2);border-color:var(--verde);color:var(--verde)}
+
+  /* ---------------------------------------------------------------- hero */
+  .limite{max-width:1180px}
+  .hero{padding:100px 0 64px;grid-template-columns:1.15fr .85fr;gap:64px;align-items:end}
+  .selo-topo{border-radius:0;background:none;border:0;padding:0;gap:10px;
+    font-family:var(--mono);font-size:10px;letter-spacing:.22em;color:var(--verde);text-transform:uppercase}
+  .selo-topo i{width:22px;height:1px;border-radius:0;box-shadow:none;background:var(--verde)}
+  h1{font-family:var(--serifa);font-size:clamp(44px,5.6vw,82px);font-weight:600;line-height:1.02;
+    letter-spacing:-.032em;margin:22px 0 0;text-wrap:balance}
+  h1 .grad{background:none;-webkit-text-fill-color:currentColor;color:var(--verde);font-style:italic;font-weight:500}
+  .hero p.sub{font-size:16.5px;line-height:1.66;color:var(--medio);max-width:46ch;margin:22px 0 0}
+  .hero p.sub b{color:var(--texto);font-weight:600}
+  .acoes-hero{margin-top:30px;display:flex;gap:12px;flex-wrap:wrap}
+  .botao{border-radius:2px;border:1px solid var(--linha2);background:transparent;color:var(--texto);
+    font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;padding:13px 20px;gap:9px}
+  .botao:hover{border-color:var(--verde);color:var(--verde);background:transparent;transform:none}
+  .botao.forte{background:var(--verde);border-color:var(--verde);color:#0b0b0a}
+  .botao.forte:hover{background:var(--verde2);border-color:var(--verde2);color:#0b0b0a}
+
+  /* ------------------------------------------------------- console / paineis */
+  .painel{border:1px solid var(--linha);border-radius:4px;background:var(--card);box-shadow:none}
+  .painel-topo{border-bottom:1px solid var(--linha);padding:11px 14px;background:transparent}
+  .painel-topo h3{font-family:var(--mono);font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--fraco)}
+  .painel-acoes button{font-family:var(--mono);font-size:10.4px;letter-spacing:.06em;text-transform:uppercase;
+    border-radius:2px;border:1px solid var(--linha2);background:transparent;color:var(--medio);padding:7px 11px}
+  .painel-acoes button:hover{border-color:var(--verde);color:var(--verde)}
+  button.principal{background:var(--verde)!important;color:#0b0b0a!important;border-color:var(--verde)!important;font-weight:700}
+  button.principal:hover{background:var(--verde2)!important;color:#0b0b0a!important}
+  .editor-area{background:var(--card3)}
+  .editor,.realce,.gutter{font-family:var(--mono);font-size:12.4px;line-height:1.75;color:#e9e6da}
+  .gutter{color:#4d4a41;border-right:1px solid var(--linha)}
+  .realce .k{color:var(--verde);font-weight:600}
+  .realce .s{color:#e9c06a}
+  .realce .n{color:var(--roxo)}
+  .realce .c{color:#5f5b50;font-style:italic}
+  .editor::selection{background:rgba(201,242,77,.24)}
+  .chip{border-radius:2px;border:1px solid var(--linha);background:transparent;color:var(--medio);
+    font-family:var(--mono);font-size:10.4px;letter-spacing:.04em;padding:5px 9px}
+  .chip:hover{border-color:var(--verde);color:var(--verde);background:transparent}
+  .chip.forte{color:var(--verde);border-color:rgba(201,242,77,.4)}
+  .abas{border-bottom:1px solid var(--linha)}
+  .aba{font-family:var(--mono);font-size:10.4px;letter-spacing:.12em;text-transform:uppercase;border-radius:0;padding:9px 12px}
+  .aba.ativa{color:var(--verde);border-bottom:1px solid var(--verde);background:none}
+  .saida{background:var(--card3)}
+  .faixa{border-top:1px solid var(--linha);background:transparent;font-family:var(--mono);font-size:10.4px;color:var(--fraco)}
+  .faixa b{color:var(--texto);font-weight:600}
+  .schema-lista{background:var(--card3)}
+  .tabela-item{border-radius:2px}
+  .tabela-item:hover{background:#1a1a17}
+  .tabela-item .nome{font-family:var(--mono);font-size:12px}
+  .tabela-item .qtd{font-family:var(--mono);font-size:10px;color:var(--fraco)}
+
+  /* --------------------------------------------------------------- tabela */
+  table{font-family:var(--mono);font-size:11.8px}
+  thead th{background:#171714;color:var(--fraco);font-size:9.8px;letter-spacing:.14em;text-transform:uppercase;
+    border-bottom:1px solid var(--linha2);padding:9px 14px}
+  td{padding:8px 14px;border-bottom:1px solid #1c1c19;color:#e7e3d6}
+  tbody tr:hover td{background:rgba(201,242,77,.05)}
+  tbody tr:nth-child(even) td{background:rgba(255,255,255,.014)}
+  td.num{color:var(--verde)}
+  .rodape-tabela{background:#171714;border-top:1px solid var(--linha2);font-size:10px;color:var(--fraco);letter-spacing:.04em}
+
+  /* -------------------------------------------------------------- seções */
+  section{padding:76px 0 8px;border-top:1px solid var(--linha)}
+  .cabecalho{margin-bottom:10px}
+  .num{font-family:var(--serifa);font-size:54px;line-height:.9;color:transparent;
+    -webkit-text-stroke:1px var(--linha2);letter-spacing:-.02em}
+  h2{font-family:var(--serifa);font-size:clamp(27px,3.1vw,40px);font-weight:600;line-height:1.14;
+    letter-spacing:-.02em;margin:0 0 14px;max-width:26ch;text-wrap:balance}
+  .descr{font-size:15.4px;line-height:1.7;color:var(--medio);max-width:74ch}
+  .descr b{color:var(--texto)}
+  .descr code,.bloco code,.limite-card code,.etapa code,.nota code{
+    font-family:var(--mono);font-size:.9em;color:var(--verde);background:rgba(201,242,77,.07);
+    border:1px solid rgba(201,242,77,.16);border-radius:2px;padding:1px 5px}
+  .bloco{border:1px solid var(--linha);border-radius:4px;background:var(--card);padding:22px;box-shadow:none}
+  .bloco h3{font-family:var(--mono);font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--fraco);
+    margin:0 0 14px;font-weight:600}
+  .bloco:hover{transform:none;box-shadow:none}
+  .limite-card{background:transparent;border:0;border-top:1px solid var(--linha);border-radius:0;padding:13px 0;
+    display:flex;gap:11px;align-items:flex-start;font-size:13.6px;color:var(--medio);line-height:1.55}
+  .limite-card.ok{background:transparent;border:0;border-top:1px solid var(--linha)}
+  .limite-card.ok b{color:var(--texto);font-weight:600}
+  .limite-card.ok svg,.limite-card svg{color:var(--verde);flex:0 0 auto;margin-top:2px}
+  .limite-card:not(.ok) svg{color:var(--aviso)}
+  .grade-limites{gap:0 34px}
+  .nota{border:1px solid var(--linha2);border-left:2px solid var(--verde);border-radius:0;background:transparent;
+    font-size:13.4px;color:var(--medio)}
+  .nota.aviso{border-left-color:var(--aviso)}
+
+  /* --------------------------------------------------------------- etapas */
+  .etapa{border:1px solid var(--linha);border-radius:4px;background:var(--card);box-shadow:none}
+  .etapa:hover{transform:none;border-color:var(--linha2)}
+  .etapa h3{font-size:13.4px}
+  .etapa .indice{font-family:var(--mono);color:var(--verde);border-radius:2px;background:rgba(201,242,77,.08)}
+  .etapa::before{display:none}
+
+  /* --------------------------------------------------------- terminal/codigo */
+  .terminal{border:1px solid var(--linha);border-radius:4px;background:#0d0d0c;box-shadow:none}
+  .terminal-topo{background:#141412;border-bottom:1px solid var(--linha);border-radius:0}
+  .terminal-topo span.titulo{font-family:var(--mono);font-size:10.4px;letter-spacing:.12em;color:var(--fraco)}
+  .terminal-corpo{font-family:var(--mono);font-size:12.2px;color:#ded9cb}
+  .terminal-corpo .prompt,.terminal-corpo .ok{color:var(--verde)}
+  .terminal-pe{background:#141412;border-top:1px solid var(--linha)}
+  pre.codigo,.codigo{border:1px solid var(--linha);border-radius:4px;background:#0d0d0c}
+  pre.codigo .kw{color:var(--verde)}
+  pre.codigo .st{color:#e9c06a}
+  pre.codigo .cm{color:#5f5b50}
+  .linha-tempo::before{background:var(--linha2)}
+  .linha-tempo li::before{background:var(--verde);box-shadow:none}
+
+  /* -------------------------------------------------------------- métricas */
+  .metricas{gap:0;border:1px solid var(--linha);border-radius:4px;background:var(--card);overflow:hidden}
+  .metrica{border:0;border-right:1px solid var(--linha);border-radius:0;background:transparent;padding:24px 20px}
+  .metrica:last-child{border-right:0}
+  .metrica:hover{background:#171714;transform:none}
+  .metrica .valor{font-family:var(--serifa);font-size:34px;font-weight:600;letter-spacing:-.02em;color:var(--texto)}
+  .metrica .rotulo{font-family:var(--mono);font-size:9.8px;letter-spacing:.16em;text-transform:uppercase;color:var(--fraco)}
+  .medidor{height:6px;border-radius:0;background:#1d1d1a}
+  .medidor i{border-radius:0}
+  .medidor.tub i{background:var(--verde)}
+  .medidor.sql i{background:#6d6a5e}
+  .linha-barra .rot{font-family:var(--mono);font-size:10.4px;letter-spacing:.06em}
+  .linha-barra .val{font-family:var(--mono);font-size:10.6px;color:var(--texto)}
+
+  /* ------------------------------------------------------ paleta / toast */
+  .paleta{background:rgba(6,6,5,.82)}
+  .paleta-caixa{border-radius:4px;border-color:var(--linha2);background:var(--card);box-shadow:0 40px 80px -40px #000}
+  .paleta-caixa input{background:#0e0e0d;font-family:var(--mono);font-size:12.4px}
+  .paleta-caixa li{border-radius:2px}
+  .paleta-caixa li b{font-size:11.4px}
+  .paleta-caixa li.sel,.paleta-caixa li:hover{background:#1c1c18}
+  .paleta-pe{font-size:9.8px;letter-spacing:.08em}
+  .toast div{border-radius:2px;background:var(--texto);color:#0b0b0a;font-family:var(--mono);font-size:11px;font-weight:600}
+  .toast div.falha{background:var(--erro);color:#160b08}
+
+  /* -------------------------------------------------------------- rodapé */
+  footer{border-top:1px solid var(--linha);background:transparent;padding:56px 0 46px}
+  .rodape-final{font-size:13px;color:var(--fraco)}
+  .rodape-final a{color:var(--medio);border-bottom:1px solid var(--linha2)}
+  .rodape-final a:hover{color:var(--verde);border-color:var(--verde)}
+  kbd{font-family:var(--mono);background:#1a1a17;border:1px solid var(--linha2);border-radius:2px;
+    color:var(--texto);font-size:10.6px;padding:1px 5px}
+  .pular{background:var(--verde);color:#0b0b0a}
+  #progresso{background:var(--verde)}
+
+
+  /* ajustes de ritmo */
+  .hero p.sub{max-width:44ch;line-height:1.74}
+  .hero .metricas{margin-top:36px}
+  .metricas{margin-top:8px}
+  .hero{align-items:center}
+  .bolinha{width:6px;height:6px;background:transparent;border:1px solid #4a4638}
+  .bolinha.v,.bolinha.a,.bolinha.g{background:transparent}
+  .terminal{box-shadow:0 30px 60px -40px #000}
+  .painel-acoes button{color:#cfcabb;border-color:#4a4638}
+  .painel-acoes button:hover{color:var(--verde);border-color:var(--verde)}
+  .schema-lista{padding:6px 8px}
+  .tabela-item{padding:9px 8px}
+  .tabela-item ul{margin-top:6px}
+  .tabela-item li{padding:2px 0}
+  .hero .acoes-hero{margin-top:28px}
+  @media (max-width:1020px){
+    .hero{align-items:start}
+    .metricas{grid-template-columns:1fr 1fr}
+  }
+
+  /* refino editorial */
+  .cabecalho{display:flex;align-items:center;gap:16px;margin:0 0 6px}
+  .cabecalho::after{content:"";flex:1;height:1px;background:var(--linha)}
+  #limites section{counter-reset:recurso}
+  #limites .bloco:last-of-type{counter-reset:recurso}
+  .limite-card{counter-increment:recurso;position:relative;padding-left:0}
+  .limite-card.ok svg{order:3;margin-left:auto;opacity:.5}
+  .grade-limites .limite-card::before{
+    content:counter(recurso,decimal-leading-zero);font-family:var(--mono);font-size:9.4px;
+    color:#5d594e;letter-spacing:.08em;min-width:20px;padding-top:3px}
+  .hero{padding:104px 0 72px}
+  .acoes-hero{margin-top:36px!important}
+  .metricas{margin-top:40px}
+  section{padding:84px 0 12px}
+  .h2, h2{margin-bottom:16px}
+
+  /* benchmark legível */
+  .linha-barra{gap:12px;margin:9px 0;align-items:center}
+  .linha-barra .rot{width:66px;color:var(--fraco);font-size:10px}
+  .linha-barra .val{min-width:80px;text-align:right;font-size:11px;color:var(--texto)}
+  .medidor{height:7px;background:#1c1c18;border:1px solid #2b2b25;flex:1}
+  .medidor i{border-radius:0;height:100%}
+  .medidor.tub i{background:var(--verde)}
+  .medidor.sql i{background:#6f6b5e}
+  .linha-barra:first-child .val{color:var(--verde);font-weight:700}
+  .linha-barra .rot.t{color:var(--texto)}
+  .legenda{margin-top:10px;color:var(--fraco);font-size:10.4px}
+  .legenda i{width:8px;height:8px;border-radius:1px;display:inline-block}
+  .legenda .t{color:var(--verde)}
+  .legenda .s{color:#b9b4a6}
+
+  /* matriz de etapas */
+  .fluxo{gap:0;border-top:1px solid var(--linha);border-left:1px solid var(--linha);border-radius:4px;overflow:hidden}
+  .etapa{border:0;border-right:1px solid var(--linha);border-bottom:1px solid var(--linha);border-radius:0;
+    background:var(--card);padding:22px 20px}
+  .etapa:hover{background:#171714;border-color:var(--linha)}
+  .etapa .indice{font-family:var(--mono);font-size:9.4px;letter-spacing:.16em;color:var(--fraco);margin-bottom:10px}
+  .etapa h3{font-family:var(--serifa);font-size:19px;font-weight:600;letter-spacing:-.01em;gap:8px;align-items:center}
+  .etapa h3 svg{color:var(--verde);flex:0 0 auto}
+  .etapa p{font-size:13.3px;line-height:1.6;color:var(--medio);margin:8px 0 0}
+  .etapa code{background:rgba(201,242,77,.05);border-color:rgba(201,242,77,.12)}
+  @media (max-width:960px){ .etapa:nth-child(2n){border-right:0} }
+  @media (max-width:560px){ .etapa{border-right:0} }
+
+  /* mobile: hero empilhado sem estourar */
+  @media (max-width:1020px){ .hero{grid-template-columns:1fr} }
+  .hero > *{min-width:0;max-width:100%}
+  .terminal{min-width:0;max-width:100%;width:100%}
+  .terminal-corpo{overflow-x:auto}
+  .terminal-corpo .linha{white-space:nowrap}
+  @media (max-width:700px){
+    h1{font-size:clamp(34px,9.4vw,44px);line-height:1.06}
+    .hero{padding:64px 0 44px;gap:34px}
+    .hero p.sub{font-size:15px;line-height:1.68}
+    .metricas{grid-template-columns:1fr 1fr}
+    .metrica{padding:18px 14px}
+    .metrica .valor{font-size:27px}
+    .num{font-size:42px}
+  }
   @media print{
     header, nav, .painel-schema, .editor-area, .rodape-editor, .abas, .faixa, .pular, #progresso,
     .paleta, .acoes-topo, .hero, .bloco, footer { display:none !important }
@@ -416,7 +674,7 @@
         <path d="M9 12h16M9 12v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V12M13 17h8M13 21h5"
               stroke="#04120b" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
         <defs><linearGradient id="g" x1="0" y1="0" x2="34" y2="34">
-          <stop stop-color="#38bdf8"/><stop offset="1" stop-color="#34d399"/></linearGradient></defs>
+          <stop stop-color="#c9f24d"/><stop offset="1" stop-color="#a8cf3a"/></linearGradient></defs>
       </svg>
       <div>
         <strong>TubarãoDB</strong>
@@ -451,12 +709,10 @@
         <div class="selo-topo"><i></i>MOTOR PRÓPRIO · SEM SQLITE EMBUTIDO</div>
         <h1>Um banco relacional<br><span class="grad">de baixo para cima.</span></h1>
         <p class="sub">
-          Páginas de <b>4 KB com checksum</b>, <b>WAL</b> que sobrevive a queda no meio da escrita,
-          <b>árvore B+</b> com split, borrow e merge, <b>transações</b> com ROLLBACK, <b>índices secundários</b>,
-          <b>JOIN</b>, <b>GROUP BY</b>, <b>subconsulta</b>, <b>UNION</b>, <b>ALTER TABLE</b>, chave estrangeira,
-          <b>EXPLAIN</b>, <b>funções de janela</b>, <b>índice de trigrama</b>, <b>snapshot de leitura</b>,
-          <b>free list</b>, <b>ALTER incremental</b> e <b>VACUUM</b>.
-          Parser SQL escrito à mão, zero dependências de armazenamento.
+          Páginas de <b>4 KB com checksum</b>, <b>WAL</b> que sobrevive a queda no meio da escrita e
+          <b>árvore B+</b> em disco com split, borrow e merge.
+          Em cima disso: parser SQL escrito à mão, transações, índices, janelas e snapshots.
+          <b>Zero dependências de armazenamento.</b>
         </p>
         <div class="cta">
           <a class="botao forte" href="#console">
@@ -809,13 +1065,16 @@ ORDER BY total DESC;</textarea>
         A lista de pendências continua no fim da seção, menor a cada versão.
       </p>
 
-      <div class="grade-limites revelar">
+      <div class="bloco" style="margin-top:6px">
+        <h3>v0.1 e v0.2 — a base que já existia</h3>
+        <div class="grade-limites revelar" style="margin-top:2px">
         <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Transação multi-comando.</b> <code>BEGIN</code>, <code>COMMIT</code> e <code>ROLLBACK</code>. O que não commitou nunca chega ao disco.</div></div>
         <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Vários índices.</b> <code>CREATE INDEX</code> em <code>INT</code>, <code>REAL</code>, <code>TEXT</code> e <code>BOOL</code>, com opção <code>UNIQUE</code>.</div></div>
         <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>JOIN.</b> <code>INNER</code> e <code>LEFT</code>, com <code>ON</code> comparando colunas de tabelas diferentes.</div></div>
         <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Agregação.</b> <code>COUNT</code>, <code>SUM</code>, <code>AVG</code>, <code>MIN</code>, <code>MAX</code>, com <code>GROUP BY</code> e <code>HAVING</code>.</div></div>
         <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b><code>LIKE</code> sem caixa.</b> <code>'ana%'</code> acha <code>Ana</code>, e prefixo literal usa índice quando existe.</div></div>
         <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Remoção rebalanceada.</b> B+tree faz borrow e merge: a árvore não vira lista esparsa depois de muitos <code>DELETE</code>.</div></div>
+      </div>
       </div>
 
       <div class="bloco" style="margin-top:6px">
