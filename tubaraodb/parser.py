@@ -54,6 +54,25 @@ PALAVRAS = {
     "EXISTS",
     "TRUE",
     "FALSE",
+    "BEGIN",
+    "COMMIT",
+    "ROLLBACK",
+    "INDEX",
+    "ON",
+    "UNIQUE",
+    "JOIN",
+    "INNER",
+    "LEFT",
+    "OUTER",
+    "GROUP",
+    "HAVING",
+    "AS",
+    "DISTINCT",
+    "COUNT",
+    "SUM",
+    "AVG",
+    "MIN",
+    "MAX",
 }
 
 TIPOS_SQL = {
@@ -144,7 +163,7 @@ def tokenizar(sql: str) -> List[Token]:
             tokens.append(Token("WORD", palavra, inicio))
             continue
 
-        if caractere in "(),;*":
+        if caractere in "(),;*.":
             tokens.append(Token("PONT", caractere, i))
             i += 1
             continue
@@ -154,7 +173,7 @@ def tokenizar(sql: str) -> List[Token]:
             tokens.append(Token("OP", dois, i))
             i += 2
             continue
-        if caractere in "=<>":
+        if caractere in "=<>+-/":
             tokens.append(Token("OP", caractere, i))
             i += 1
             continue
@@ -234,6 +253,18 @@ class Parser:
             comando = self.create()
         elif palavra == "DROP":
             comando = self.drop()
+        elif palavra == "BEGIN":
+            self.avancar()
+            self.aceitar_palavra("TRANSACTION")
+            comando = {"tipo": "begin"}
+        elif palavra == "COMMIT":
+            self.avancar()
+            self.aceitar_palavra("WORK")
+            comando = {"tipo": "commit"}
+        elif palavra == "ROLLBACK":
+            self.avancar()
+            self.aceitar_palavra("WORK")
+            comando = {"tipo": "rollback"}
         else:
             raise self.erro("comando desconhecido: %s" % token.valor)
 
@@ -245,28 +276,70 @@ class Parser:
 
     def select(self) -> Dict:
         self.exigir_palavra("SELECT")
-        colunas: List[str] = []
+        colunas: List[Dict] = []
         if self.atual().tipo == "PONT" and self.atual().valor == "*":
             self.avancar()
-            colunas = ["*"]
+            colunas = [{"tipo": "estrela"}]
         else:
-            colunas.append(self.identificador())
+            colunas.append(self.item_select())
             while self.atual().tipo == "PONT" and self.atual().valor == ",":
                 self.avancar()
-                colunas.append(self.identificador())
+                colunas.append(self.item_select())
 
         self.exigir_palavra("FROM")
         tabela = self.identificador()
+        alias = self.alias_opcional()
+
+        joins: List[Dict] = []
+        while True:
+            if self.aceitar_palavra("JOIN"):
+                tipo_juncao = "inner"
+            elif self.e_palavra("INNER") and self.olhar(1).tipo == "WORD" and self.olhar(1).valor.upper() == "JOIN":
+                self.avancar()
+                self.avancar()
+                tipo_juncao = "inner"
+            elif self.aceitar_palavra("LEFT"):
+                self.aceitar_palavra("OUTER")
+                self.exigir_palavra("JOIN")
+                tipo_juncao = "left"
+            else:
+                break
+            outra = self.identificador()
+            alias_outra = self.alias_opcional()
+            self.exigir_palavra("ON")
+            condicao = self.expressao()
+            joins.append(
+                {
+                    "tipo": tipo_juncao,
+                    "tabela": outra,
+                    "alias": alias_outra or outra,
+                    "condicao": condicao,
+                }
+            )
 
         onde = None
         if self.aceitar_palavra("WHERE"):
             onde = self.expressao()
 
+        grupo: List[Any] = []
+        if self.aceitar_palavra("GROUP"):
+            self.exigir_palavra("BY")
+            while True:
+                grupo.append(self.item_select())
+                if self.atual().tipo == "PONT" and self.atual().valor == ",":
+                    self.avancar()
+                    continue
+                break
+
+        tendo = None
+        if self.aceitar_palavra("HAVING"):
+            tendo = self.expressao()
+
         ordem: List[Tuple[str, bool]] = []
         if self.aceitar_palavra("ORDER"):
             self.exigir_palavra("BY")
             while True:
-                coluna = self.identificador()
+                coluna = self.referencia()
                 ascendente = True
                 if self.aceitar_palavra("DESC"):
                     ascendente = False
@@ -288,12 +361,82 @@ class Parser:
         return {
             "tipo": "select",
             "tabela": tabela,
+            "alias": alias or tabela,
             "colunas": colunas,
+            "joins": joins,
             "onde": onde,
+            "grupo": grupo,
+            "tendo": tendo,
             "ordem": ordem,
             "limite": limite,
             "offset": offset,
         }
+
+    def alias_opcional(self) -> Optional[str]:
+        if self.aceitar_palavra("AS"):
+            return self.identificador()
+        token = self.atual()
+        if token.tipo == "WORD" and token.valor.upper() not in PALAVRAS:
+            self.avancar()
+            return token.valor.lower()
+        return None
+
+    def referencia(self) -> str:
+        """Nome de coluna, possivelmente qualificado: t.col ou alias.col."""
+        primeiro = self.identificador()
+        if self.atual().tipo == "PONT" and self.atual().valor == ".":
+            self.avancar()
+            return primeiro + "." + self.identificador()
+        return primeiro
+
+    def item_select(self) -> Dict:
+        """Um item da lista do SELECT: coluna, literal, agregado ou expressao simples."""
+        token = self.atual()
+        if token.tipo == "WORD":
+            palavra = token.valor.upper()
+            if palavra in ("COUNT", "SUM", "AVG", "MIN", "MAX"):
+                self.avancar()
+                self.exigir_pont("(")
+                distinto = self.aceitar_palavra("DISTINCT")
+                if self.atual().tipo == "PONT" and self.atual().valor == "*":
+                    self.avancar()
+                    argumento = {"op": "estrela"}
+                else:
+                    argumento = self.primario()
+                self.exigir_pont(")")
+                item = {
+                    "tipo": "agregado",
+                    "funcao": palavra.lower(),
+                    "argumento": argumento,
+                    "distinto": distinto,
+                }
+                rotulo = self.alias_opcional()
+                if rotulo:
+                    item["alias"] = rotulo
+                return item
+
+        if token.tipo == "NUMBER" or token.tipo == "STRING":
+            valor = self.valor()
+            item = {"tipo": "literal", "valor": valor}
+            rotulo = self.alias_opcional()
+            if rotulo:
+                item["alias"] = rotulo
+            return item
+
+        if token.tipo == "WORD" and token.valor.upper() in ("TRUE", "FALSE", "NULL"):
+            valor = self.valor()
+            item = {"tipo": "literal", "valor": valor}
+            rotulo = self.alias_opcional()
+            if rotulo:
+                item["alias"] = rotulo
+            return item
+
+        referencia = self.referencia()
+        item = {"tipo": "coluna", "nome": referencia}
+        rotulo = self.alias_opcional()
+        if rotulo:
+            item["alias"] = rotulo
+        return item
 
     def numero_inteiro(self, contexto: str) -> int:
         token = self.atual()
@@ -351,7 +494,7 @@ class Parser:
             if token.tipo != "OP" or token.valor != "=":
                 raise self.erro("esperava = depois da coluna")
             self.avancar()
-            alteracoes.append((coluna, self.valor()))
+            alteracoes.append((coluna, self.soma()))
             if self.atual().tipo == "PONT" and self.atual().valor == ",":
                 self.avancar()
                 continue
@@ -373,6 +516,28 @@ class Parser:
 
     def create(self) -> Dict:
         self.exigir_palavra("CREATE")
+        if self.e_palavra("UNIQUE") or self.e_palavra("INDEX"):
+            unico = self.aceitar_palavra("UNIQUE")
+            self.exigir_palavra("INDEX")
+            se_nao_existir = False
+            if self.aceitar_palavra("IF"):
+                self.exigir_palavra("NOT")
+                self.exigir_palavra("EXISTS")
+                se_nao_existir = True
+            nome = self.identificador()
+            self.exigir_palavra("ON")
+            tabela = self.identificador()
+            self.exigir_pont("(")
+            coluna = self.identificador()
+            self.exigir_pont(")")
+            return {
+                "tipo": "create_index",
+                "nome": nome,
+                "tabela": tabela,
+                "coluna": coluna,
+                "unico": unico,
+                "se_nao_existir": se_nao_existir,
+            }
         self.exigir_palavra("TABLE")
         se_nao_existir = False
         if self.aceitar_palavra("IF"):
@@ -420,6 +585,12 @@ class Parser:
 
     def drop(self) -> Dict:
         self.exigir_palavra("DROP")
+        if self.aceitar_palavra("INDEX"):
+            se_existir = False
+            if self.aceitar_palavra("IF"):
+                self.exigir_palavra("EXISTS")
+                se_existir = True
+            return {"tipo": "drop_index", "nome": self.identificador(), "se_existir": se_existir}
         self.exigir_palavra("TABLE")
         se_existir = False
         if self.aceitar_palavra("IF"):
@@ -450,7 +621,7 @@ class Parser:
         return self.comparacao()
 
     def comparacao(self) -> Dict:
-        esquerda = self.primario()
+        esquerda = self.soma()
 
         if self.aceitar_palavra("IS"):
             negado = self.aceitar_palavra("NOT")
@@ -458,7 +629,7 @@ class Parser:
             return {"op": "isnull", "valor": esquerda, "negado": negado}
 
         if self.aceitar_palavra("LIKE"):
-            return {"op": "like", "esquerda": esquerda, "direita": self.primario()}
+            return {"op": "like", "esquerda": esquerda, "direita": self.soma()}
 
         if self.aceitar_palavra("IN"):
             self.exigir_pont("(")
@@ -476,9 +647,41 @@ class Parser:
                 "op": "cmp",
                 "operador": token.valor,
                 "esquerda": esquerda,
-                "direita": self.primario(),
+                "direita": self.soma(),
             }
         return esquerda
+
+    def soma(self) -> Dict:
+        """Adicao e subtracao: valor + 10, salario - desconto."""
+        esquerda = self.termo()
+        while True:
+            token = self.atual()
+            if token.tipo == "OP" and token.valor in ("+", "-"):
+                self.avancar()
+                esquerda = {
+                    "op": "add" if token.valor == "+" else "sub",
+                    "esquerda": esquerda,
+                    "direita": self.termo(),
+                }
+                continue
+            return esquerda
+
+    def termo(self) -> Dict:
+        """Multiplicacao e divisao: preco * 1.1, total / 2."""
+        esquerda = self.primario()
+        while True:
+            token = self.atual()
+            multiplicacao = token.valor == "*" and token.tipo in ("OP", "PONT")
+            divisao = token.tipo == "OP" and token.valor == "/"
+            if multiplicacao or divisao:
+                self.avancar()
+                esquerda = {
+                    "op": "mul" if multiplicacao else "div",
+                    "esquerda": esquerda,
+                    "direita": self.primario(),
+                }
+                continue
+            return esquerda
 
     def primario(self) -> Dict:
         token = self.atual()
@@ -493,6 +696,22 @@ class Parser:
         if token.tipo == "STRING":
             self.avancar()
             return {"op": "lit", "valor": token.valor}
+        if token.tipo == "WORD" and token.valor.upper() in ("COUNT", "SUM", "AVG", "MIN", "MAX"):
+            self.avancar()
+            self.exigir_pont("(")
+            distinto = self.aceitar_palavra("DISTINCT")
+            if self.atual().tipo == "PONT" and self.atual().valor == "*":
+                self.avancar()
+                argumento = {"op": "estrela"}
+            else:
+                argumento = self.primario()
+            self.exigir_pont(")")
+            return {
+                "op": "agregado",
+                "funcao": token.valor.lower(),
+                "argumento": argumento,
+                "distinto": distinto,
+            }
         if token.tipo == "WORD":
             palavra = token.valor.upper()
             if palavra == "TRUE":
@@ -504,8 +723,7 @@ class Parser:
             if palavra == "NULL":
                 self.avancar()
                 return {"op": "lit", "valor": None}
-            self.avancar()
-            return {"op": "col", "nome": token.valor.lower()}
+            return {"op": "col", "nome": self.referencia()}
         raise self.erro("esperava valor ou coluna")
 
     def valor(self) -> Any:

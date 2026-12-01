@@ -50,6 +50,9 @@ class Pager:
         self.lsn = 0
         self._cache = {}
         self._cache_max = 512
+        # ganchos usados pelo engine para transacao (imagem anterior das paginas)
+        self.ao_ler = None
+        self.ao_alocar = None
         novo = not self.caminho.exists() or self.caminho.stat().st_size == 0
         self.arquivo = open(self.caminho, "r+b" if not novo else "w+b")
         if novo:
@@ -103,6 +106,8 @@ class Pager:
             raise IndexError("pagina %d fora do arquivo (%d paginas)" % (page_id, self.n_paginas))
         em_cache = self._cache.get(page_id)
         if em_cache is not None:
+            if self.ao_ler is not None:
+                self.ao_ler(page_id, em_cache)
             return bytearray(em_cache)
         self.arquivo.seek(page_id * self.page_size)
         bruto = self.arquivo.read(self.page_size)
@@ -134,6 +139,8 @@ class Pager:
         disco (via WAL) quando a transacao commitar; quem garante isso e' o engine."""
         page_id = self.n_paginas
         self.n_paginas += 1
+        if self.ao_alocar is not None:
+            self.ao_alocar(page_id)
         self.arquivo.seek(page_id * self.page_size)
         # pagina alocada nasce com CRC valido: zerada sem CRC pareceria corrompida
         self.arquivo.write(pagina_nova(self.page_size))

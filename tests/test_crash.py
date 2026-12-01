@@ -72,7 +72,7 @@ def test_wal_commita_antes_de_tocar_o_banco(tmp_path, monkeypatch):
 
     # a pagina nunca chegou no arquivo do banco, mas o WAL tem o lote commitado
     assert Path(str(caminho) + "-wal").stat().st_size > 0
-    outro = Database(caminho, sincronizar=False)
+    outro = Database(caminho, sincronizar=False, travar=False)
     assert outro.paginas_recuperadas >= 1
     assert outro.execute("SELECT * FROM t").linhas == [{"id": 1, "nome": "só no WAL"}]
     outro.fechar()

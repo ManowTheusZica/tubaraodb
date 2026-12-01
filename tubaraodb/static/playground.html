@@ -236,7 +236,7 @@
   @keyframes girar{to{transform:rotate(360deg)}}
 
   /* arquitetura */
-  .fluxo{display:grid;grid-template-columns:repeat(4,1fr);gap:11px}
+  .fluxo{display:grid;grid-template-columns:repeat(3,1fr);gap:11px}
   @media (max-width:960px){.fluxo{grid-template-columns:repeat(2,1fr)}}
   @media (max-width:560px){.fluxo{grid-template-columns:1fr}}
   .etapa{background:var(--card);border:1px solid var(--linha);border-radius:13px;padding:17px 15px;transition:.2s;
@@ -244,13 +244,17 @@
   .etapa::before{content:"";position:absolute;inset:0 auto 0 0;width:2px;background:var(--agua);opacity:.7}
   .etapa:nth-child(2)::before{background:var(--verde)}
   .etapa:nth-child(3)::before{background:var(--roxo)}
-  .etapa:nth-child(4)::before{background:var(--aviso)}
+  .etapa:nth-child(4)::before{background:var(--rosa)}
+  .etapa:nth-child(5)::before{background:#60a5fa}
+  .etapa:nth-child(6)::before{background:var(--aviso)}
   .etapa:hover{transform:translateY(-2px);border-color:var(--linha2);box-shadow:0 22px 44px -28px #000}
   .etapa .indice{font-family:var(--mono);font-size:10.4px;color:var(--fraco);letter-spacing:.1em}
   .etapa h3{font-size:14px;margin:7px 0 6px;display:flex;align-items:center;gap:8px}
   .etapa h3 svg{flex:none;color:var(--agua)}
   .etapa:nth-child(2) h3 svg{color:var(--verde)} .etapa:nth-child(3) h3 svg{color:var(--roxo)}
-  .etapa:nth-child(4) h3 svg{color:var(--aviso)}
+  .etapa:nth-child(4) h3 svg{color:var(--rosa)}
+  .etapa:nth-child(5) h3 svg{color:#60a5fa}
+  .etapa:nth-child(6) h3 svg{color:var(--aviso)}
   .etapa p{margin:0;font-size:12.7px;color:var(--medio)}
   .etapa code{font-family:var(--mono);font-size:11.2px;color:#bfe9ff;background:rgba(56,189,248,.09);
     border:1px solid rgba(56,189,248,.16);border-radius:4px;padding:0 4px}
@@ -318,6 +322,10 @@
   .limite-card{background:var(--card);border:1px solid var(--linha);border-radius:11px;padding:13px 14px;
     font-size:12.6px;color:var(--medio);display:flex;gap:9px;align-items:flex-start}
   .limite-card svg{flex:none;color:var(--aviso);margin-top:2px}
+  .limite-card.ok{border-color:rgba(52,211,153,.22);background:rgba(52,211,153,.03)}
+  .limite-card.ok svg{color:var(--verde)}
+  .limite-card.ok b{color:var(--texto);font-weight:600}
+  .limite-card b{color:var(--texto);font-weight:600}
   .limite-card code{font-family:var(--mono);font-size:11.4px;color:#bfe9ff}
 
   footer{border-top:1px solid var(--linha);padding:30px 0 46px;color:var(--fraco);font-size:12.3px}
@@ -366,7 +374,7 @@
       <a href="#como-funciona">Arquitetura</a>
       <a href="#commit">Durabilidade</a>
       <a href="#numeros">Números</a>
-      <a href="#limites">Limites</a>
+      <a href="#limites">Recursos</a>
     </nav>
 
     <div class="acoes-topo">
@@ -388,9 +396,9 @@
         <div class="selo-topo"><i></i>MOTOR PRÓPRIO · SEM SQLITE EMBUTIDO</div>
         <h1>Um banco relacional<br><span class="grad">de baixo para cima.</span></h1>
         <p class="sub">
-          Páginas de <b>4 KB com checksum</b>, <b>write-ahead log</b> que sobrevive a queda no meio da escrita,
-          <b>árvore B+</b> para a chave primária e um <b>parser SQL</b> escrito à mão. Nenhuma biblioteca de
-          armazenamento, nenhum atalho.
+          Páginas de <b>4 KB com checksum</b>, <b>WAL</b> que sobrevive a queda no meio da escrita,
+          <b>árvore B+</b> com split, borrow e merge, <b>transações</b> com ROLLBACK, <b>índices secundários</b>,
+          <b>JOIN</b>, <b>GROUP BY</b> e agregações. Parser SQL escrito à mão, zero dependências de armazenamento.
         </p>
         <div class="cta">
           <a class="botao forte" href="#console">
@@ -404,10 +412,10 @@
         </div>
 
         <div class="metricas">
-          <div class="metrica verde"><div class="valor" data-contar="123">0</div><div class="rotulo">testes passando</div></div>
-          <div class="metrica agua"><div class="valor" data-contar="92" data-sufixo="%">0</div><div class="rotulo">de cobertura</div></div>
+          <div class="metrica verde"><div class="valor" data-contar="146">0</div><div class="rotulo">testes passando</div></div>
+          <div class="metrica agua"><div class="valor" data-contar="89" data-sufixo="%">0</div><div class="rotulo">de cobertura</div></div>
           <div class="metrica roxo"><div class="valor">0</div><div class="rotulo">dependências</div></div>
-          <div class="metrica rosa"><div class="valor">0,10<span>ms</span></div><div class="rotulo">busca por chave</div></div>
+          <div class="metrica rosa"><div class="valor">0,16<span>ms</span></div><div class="rotulo">busca por chave</div></div>
         </div>
       </div>
 
@@ -417,7 +425,7 @@
           <span class="titulo">tubarao@local — session 01</span>
         </div>
         <div class="terminal-corpo">
-          <div class="linha"><span class="prompt">tubarao&gt;</span> <span class="cmd">INSERT INTO contas VALUES (1,'Ana',1250.50,true);</span></div>
+          <div class="linha"><span class="prompt">tubarao&gt;</span> <span class="cmd">BEGIN; INSERT INTO contas VALUES (1,'Ana',1250.50,true);</span></div>
           <div class="linha dim">  parser ....... ok, 1 comando, AST válida</div>
           <div class="linha dim">  planejador ... chave primária → B+tree</div>
           <div class="linha dim">  heap ........ rid 2:0, 31 bytes</div>
@@ -471,27 +479,38 @@
             <div class="codigo-wrap">
               <pre class="realce" id="realce" aria-hidden="true"></pre>
               <textarea class="editor" id="editor" spellcheck="false" autocapitalize="off" autocomplete="off"
-                aria-label="Editor SQL" wrap="off">DROP TABLE IF EXISTS contas;
+                aria-label="Editor SQL" wrap="off">DROP TABLE IF EXISTS itens;
+DROP TABLE IF EXISTS pedidos;
 
-CREATE TABLE contas (id INT PRIMARY KEY, nome TEXT, saldo REAL, ativo BOOL);
+CREATE TABLE pedidos (id INT PRIMARY KEY, cliente TEXT);
+CREATE TABLE itens (id INT PRIMARY KEY, pedido_id INT, valor REAL, pago BOOL);
 
-INSERT INTO contas VALUES
-  (1, 'Ana', 1250.50, true),
-  (2, 'Bruno', 87.00, true),
-  (3, 'Carla', 0.00, false);
+INSERT INTO pedidos VALUES (1, 'Ana'), (2, 'Bruno');
+INSERT INTO itens VALUES
+  (1, 1, 120.00, true),
+  (2, 1, 80.50, true),
+  (3, 2, 45.00, false);
 
-SELECT nome, saldo FROM contas
-WHERE ativo = true
-ORDER BY saldo DESC;</textarea>
+CREATE INDEX ix_pedido ON itens (pedido_id);
+
+BEGIN;
+UPDATE itens SET valor = valor + 10 WHERE id = 3;
+COMMIT;
+
+SELECT p.cliente, COUNT(*) AS itens, SUM(i.valor) AS total
+FROM itens i JOIN pedidos p ON i.pedido_id = p.id
+GROUP BY p.cliente
+ORDER BY total DESC;</textarea>
             </div>
           </div>
           <div class="rodape-editor">
-            <span class="chip forte" data-sql="SELECT * FROM contas ORDER BY id">tudo</span>
-            <span class="chip" data-sql="SELECT * FROM contas WHERE saldo > 100">saldo &gt; 100</span>
-            <span class="chip" data-sql="SELECT nome FROM contas WHERE nome LIKE 'A%'">like A%</span>
-            <span class="chip" data-sql="UPDATE contas SET saldo = saldo + 10 WHERE id = 1">update</span>
-            <span class="chip" data-sql="DELETE FROM contas WHERE ativo = false">delete</span>
-            <span class="chip" data-sql="SELECT id, nome FROM contas WHERE id IN (1, 3)">in</span>
+            <span class="chip forte" data-sql="SELECT * FROM itens ORDER BY id">tudo</span>
+            <span class="chip" data-sql="SELECT p.cliente, i.valor FROM itens i JOIN pedidos p ON i.pedido_id = p.id ORDER BY i.valor DESC">join</span>
+            <span class="chip" data-sql="SELECT p.cliente, COUNT(*) AS itens, SUM(i.valor) AS total FROM itens i JOIN pedidos p ON i.pedido_id = p.id GROUP BY p.cliente ORDER BY total DESC">group by</span>
+            <span class="chip" data-sql="BEGIN; UPDATE itens SET pago = true WHERE id = 3; COMMIT;">transacao</span>
+            <span class="chip" data-sql="SELECT * FROM itens WHERE pago = true">pagos</span>
+            <span class="chip" data-sql="DELETE FROM itens WHERE id = 3">delete</span>
+          </div>
           </div>
         </div>
 
@@ -553,7 +572,17 @@ ORDER BY saldo DESC;</textarea>
           <p>Linhas em <code>slotted pages</code> com endereço físico <code>página&lt;&lt;16 | slot</code>. Update e delete custam uma leitura.</p>
         </div>
         <div class="etapa">
-          <div class="indice">04 / DURABILIDADE</div>
+          <div class="indice">04 / ACELERADOR</div>
+          <h3><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M4 20 20 4M4 4h6m10 16h-6" stroke-linecap="round"/></svg>Índices</h3>
+          <p>Chave = <code>valor + rid</code>. Busca por igualdade vira prefixo, faixa vira varredura de folhas encadeadas.</p>
+        </div>
+        <div class="etapa">
+          <div class="indice">05 / ATOMICIDADE</div>
+          <h3><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10" stroke-linecap="round"/><path d="M17 15l2 2 3-3" stroke-linecap="round" stroke-linejoin="round"/></svg>Transação</h3>
+          <p><code>BEGIN</code> segura as páginas na memória. <code>COMMIT</code> desce para o WAL; <code>ROLLBACK</code> descarta.</p>
+        </div>
+        <div class="etapa">
+          <div class="indice">06 / DURABILIDADE</div>
           <h3><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.4 8.3 8 9 4.6-.7 8-4 8-9V6l-8-3Z" stroke-linejoin="round"/><path d="m9 12 2 2 4-4" stroke-linecap="round" stroke-linejoin="round"/></svg>WAL + Pager</h3>
           <p>Imagem da página no log, com marcador de COMMIT, e só depois no arquivo. No boot, o log é reaplicado.</p>
         </div>
@@ -571,7 +600,7 @@ ORDER BY saldo DESC;</textarea>
 <span class="fn">pager.py</span>        CRC32 da página
 <span class="fn">wal.py</span>          commit mesmo com queda</pre>
           <div class="nota">
-            Busca por chave é <code>O(altura)</code>: 0,10&nbsp;ms com 2.000 linhas e 0,10&nbsp;ms com 5.000.
+            Busca por chave é <code>O(altura)</code>: 0,16&nbsp;ms com 2.000 linhas e 0,17&nbsp;ms com 5.000.
             Varredura sem índice custa ~4&nbsp;µs por linha — medido, não estimado.
           </div>
         </div>
@@ -618,6 +647,7 @@ ORDER BY saldo DESC;</textarea>
           <div class="nota aviso">
             Queda entre 3 e 4: o lote não tem marcador, é <b>descartado inteiro</b> no boot.
             Queda entre 4 e 5: o log é reaplicado e o commit aparece. Nunca existe meio comando.
+            <code>ROLLBACK</code> nem chega aqui: descarta a memória e o disco fica no último commit.
           </div>
         </div>
 
@@ -657,23 +687,23 @@ ORDER BY saldo DESC;</textarea>
           <div class="grafico">
             <div class="barra-item">
               <div class="titulo"><span>busca por chave (p50)</span><em>menor é melhor</em></div>
-              <div class="linha-barra"><span class="rot t">Tubarão</span><div class="barra tub"><i data-largura="100"></i></div><span class="val">0,10 ms</span></div>
-              <div class="linha-barra"><span class="rot s">SQLite</span><div class="barra sql"><i data-largura="10"></i></div><span class="val">0,01 ms</span></div>
+              <div class="linha-barra"><span class="rot t">Tubarão</span><div class="barra tub"><i data-largura="100"></i></div><span class="val">0,16 ms</span></div>
+              <div class="linha-barra"><span class="rot s">SQLite</span><div class="barra sql"><i data-largura="6"></i></div><span class="val">0,01 ms</span></div>
             </div>
             <div class="barra-item">
               <div class="titulo"><span>faixa de 50 linhas</span><em>menor é melhor</em></div>
-              <div class="linha-barra"><span class="rot t">Tubarão</span><div class="barra tub"><i data-largura="100"></i></div><span class="val">0,75 ms</span></div>
-              <div class="linha-barra"><span class="rot s">SQLite</span><div class="barra sql"><i data-largura="13"></i></div><span class="val">0,10 ms</span></div>
+              <div class="linha-barra"><span class="rot t">Tubarão</span><div class="barra tub"><i data-largura="100"></i></div><span class="val">0,94 ms</span></div>
+              <div class="linha-barra"><span class="rot s">SQLite</span><div class="barra sql"><i data-largura="10"></i></div><span class="val">0,16 ms</span></div>
             </div>
             <div class="barra-item">
               <div class="titulo"><span>update de 100 linhas</span><em>menor é melhor</em></div>
-              <div class="linha-barra"><span class="rot t">Tubarão</span><div class="barra tub"><i data-largura="100"></i></div><span class="val">119 ms</span></div>
+              <div class="linha-barra"><span class="rot t">Tubarão</span><div class="barra tub"><i data-largura="100"></i></div><span class="val">137 ms</span></div>
               <div class="linha-barra"><span class="rot s">SQLite</span><div class="barra sql"><i data-largura="1"></i></div><span class="val">1,2 ms</span></div>
             </div>
             <div class="barra-item">
               <div class="titulo"><span>inserção por segundo</span><em>maior é melhor</em></div>
-              <div class="linha-barra"><span class="rot t">Tubarão</span><div class="barra tub"><i data-largura="29"></i></div><span class="val">328/s</span></div>
-              <div class="linha-barra"><span class="rot s">SQLite</span><div class="barra sql"><i data-largura="100"></i></div><span class="val">1.141/s</span></div>
+              <div class="linha-barra"><span class="rot t">Tubarão</span><div class="barra tub"><i data-largura="26"></i></div><span class="val">290/s</span></div>
+              <div class="linha-barra"><span class="rot s">SQLite</span><div class="barra sql"><i data-largura="100"></i></div><span class="val">1.119/s</span></div>
             </div>
           </div>
           <div class="legenda">
@@ -687,12 +717,13 @@ ORDER BY saldo DESC;</textarea>
           <p style="font-size:12.9px;color:var(--medio);margin:0 0 12px">
             O SQLite ganha em throughput bruto — são anos de otimização em C contra algumas semanas de Python.
             O número que importa aqui é outro: a busca por chave <b>não degrada</b> com o tamanho da tabela,
-            porque o B+tree faz o trabalho. 0,10&nbsp;ms com 2.000 linhas e 0,10&nbsp;ms com 5.000.
+            porque o B+tree faz o trabalho. 0,16&nbsp;ms com 2.000 linhas e 0,17&nbsp;ms com 5.000.
+            A inserção caiu de 328 para 290 linhas/s porque agora cada escrita mantém <b>todos</b> os índices.
           </p>
           <pre class="codigo"><span class="cm"># saída do bench, 2000 linhas</span>
-<span class="dim">tubarao</span>  insercao 328/s   ponto p50 0,10 ms   faixa 0,75 ms
-<span class="dim">sqlite</span>   insercao 1141/s  ponto p50 0,01 ms   faixa 0,10 ms
-<span class="cm"># cobertura: 92% · testes: 123 · runtime deps: 0</span></pre>
+<span class="dim">tubarao</span>  insercao 290/s   ponto p50 0,16 ms   faixa 0,94 ms
+<span class="dim">sqlite</span>   insercao 1119/s  ponto p50 0,01 ms   faixa 0,09 ms
+<span class="cm"># cobertura: 89% · testes: 146 · runtime deps: 0</span></pre>
           <div class="nota">
             Varredura sem índice custa ~4&nbsp;µs por linha, o preço de decodificar Python puro.
             É por isso que índice existe — e o console mostra a diferença na prática.
@@ -706,16 +737,29 @@ ORDER BY saldo DESC;</textarea>
   <div class="limite" id="limites">
     <section>
       <div class="cabecalho"><span class="num">05</span></div>
-      <h2>O que ele ainda não faz</h2>
-      <p class="descr">Lista curta e explícita. Limite escondido vira bug em produção — e vira pergunta sem resposta em entrevista.</p>
+      <h2>Os seis limites da v0.1 viraram recurso</h2>
+      <p class="descr">
+        Cada item abaixo era uma linha na lista "o que ele ainda não faz". Todos foram implementados e
+        cobertos por teste — não é promessa de roadmap, é código rodando no console acima.
+      </p>
 
       <div class="grade-limites revelar">
-        <div class="limite-card"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 8v5M12 17h.01" stroke-linecap="round"/><circle cx="12" cy="12" r="9"/></svg><div>Sem transação multi-comando: cada instrução é uma transação, não existe <code>BEGIN</code>.</div></div>
-        <div class="limite-card"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 8v5M12 17h.01" stroke-linecap="round"/><circle cx="12" cy="12" r="9"/></svg><div>Um índice só: a chave primária, e apenas em coluna <code>INT</code>.</div></div>
-        <div class="limite-card"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 8v5M12 17h.01" stroke-linecap="round"/><circle cx="12" cy="12" r="9"/></svg><div>Sem <code>JOIN</code>, <code>GROUP BY</code>, agregação ou subquery.</div></div>
-        <div class="limite-card"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 8v5M12 17h.01" stroke-linecap="round"/><circle cx="12" cy="12" r="9"/></svg><div>Sem concorrência entre processos: um escritor por arquivo.</div></div>
-        <div class="limite-card"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 8v5M12 17h.01" stroke-linecap="round"/><circle cx="12" cy="12" r="9"/></svg><div><code>LIKE</code> é case-sensitive e não usa índice.</div></div>
-        <div class="limite-card"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 8v5M12 17h.01" stroke-linecap="round"/><circle cx="12" cy="12" r="9"/></svg><div>Remoção no B+tree não faz merge: a árvore pode ficar esparsa, mas nunca corrompe.</div></div>
+        <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Transação multi-comando.</b> <code>BEGIN</code>, <code>COMMIT</code> e <code>ROLLBACK</code>. O que não commitou nunca chega ao disco.</div></div>
+        <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Vários índices.</b> <code>CREATE INDEX</code> em <code>INT</code>, <code>REAL</code>, <code>TEXT</code> e <code>BOOL</code>, com opção <code>UNIQUE</code>.</div></div>
+        <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>JOIN.</b> <code>INNER</code> e <code>LEFT</code>, com <code>ON</code> comparando colunas de tabelas diferentes.</div></div>
+        <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Agregação.</b> <code>COUNT</code>, <code>SUM</code>, <code>AVG</code>, <code>MIN</code>, <code>MAX</code>, com <code>GROUP BY</code> e <code>HAVING</code>.</div></div>
+        <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b><code>LIKE</code> sem caixa.</b> <code>'ana%'</code> acha <code>Ana</code>, e prefixo literal usa índice quando existe.</div></div>
+        <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Remoção rebalanceada.</b> B+tree faz borrow e merge: a árvore não vira lista esparsa depois de muitos <code>DELETE</code>.</div></div>
+      </div>
+
+      <div class="bloco" style="margin-top:14px">
+        <h3>Ainda falta — e está escrito aqui de propósito</h3>
+        <div class="grade-limites" style="grid-template-columns:1fr 1fr;margin-top:2px">
+          <div class="limite-card"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 8v5M12 17h.01" stroke-linecap="round"/><circle cx="12" cy="12" r="9"/></svg><div>Sem subquery e sem <code>UNION</code>.</div></div>
+          <div class="limite-card"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 8v5M12 17h.01" stroke-linecap="round"/><circle cx="12" cy="12" r="9"/></svg><div>Sem <code>ALTER TABLE</code>, chave estrangeira ou <code>DEFAULT</code>.</div></div>
+          <div class="limite-card"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 8v5M12 17h.01" stroke-linecap="round"/><circle cx="12" cy="12" r="9"/></svg><div>Sem <code>EXPLAIN</code>: o plano funciona, mas ainda não é auditável por comando.</div></div>
+          <div class="limite-card"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 8v5M12 17h.01" stroke-linecap="round"/><circle cx="12" cy="12" r="9"/></svg><div>Um escritor por arquivo: trava de processo, não MVCC.</div></div>
+        </div>
       </div>
     </section>
   </div>
@@ -1042,6 +1086,19 @@ ORDER BY saldo DESC;</textarea>
           li.appendChild(b); li.appendChild(i);
           lista.appendChild(li);
         });
+        var indices = info.indices || [];
+        if (indices.length){
+          var faixa = document.createElement('div');
+          faixa.style.cssText = 'display:flex;flex-wrap:wrap;gap:4px;padding:4px 0 0 19px';
+          indices.forEach(function(indice){
+            var selo = document.createElement('span');
+            selo.style.cssText = 'font-family:var(--mono);font-size:9.6px;color:#a78bfa;border:1px solid rgba(167,139,250,.3);background:rgba(167,139,250,.07);border-radius:4px;padding:1px 4px';
+            selo.textContent = indice.nome.replace(/^ix_|^pk_/, '') + (indice.unico ? ' · unico' : '');
+            faixa.appendChild(selo);
+          });
+          item.appendChild(faixa);
+        }
+
         item.appendChild(lista);
 
         cabecalho.addEventListener('click', function(){

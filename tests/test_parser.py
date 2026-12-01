@@ -34,7 +34,7 @@ def test_select_completo():
         "SELECT nome, saldo FROM contas WHERE saldo > 100 AND ativo = true "
         "ORDER BY saldo DESC, nome ASC LIMIT 10 OFFSET 5"
     )
-    assert ast["colunas"] == ["nome", "saldo"]
+    assert [item.get("nome") for item in ast["colunas"]] == ["nome", "saldo"]
     assert ast["ordem"] == [("saldo", False), ("nome", True)]
     assert ast["limite"] == 10
     assert ast["offset"] == 5
@@ -42,7 +42,7 @@ def test_select_completo():
 
 
 def test_select_estrela():
-    assert parse("SELECT * FROM t")["colunas"] == ["*"]
+    assert parse("SELECT * FROM t")["colunas"] == [{"tipo": "estrela"}]
 
 
 def test_where_com_or_e_parenteses():
@@ -61,7 +61,10 @@ def test_where_not_like_in_is_null():
 
 def test_update_e_delete():
     ast = parse("UPDATE t SET a = 1, b = 'x' WHERE id = 7")
-    assert ast["sets"] == [("a", 1), ("b", "x")]
+    assert ast["sets"] == [
+        ("a", {"op": "lit", "valor": 1}),
+        ("b", {"op": "lit", "valor": "x"}),
+    ]
     ast = parse("DELETE FROM t WHERE id = 1")
     assert ast["tipo"] == "delete"
 
