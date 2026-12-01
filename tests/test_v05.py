@@ -201,3 +201,13 @@ def test_snapshot_comprime_paginas(tmp_path):
     assert db.execute("SELECT COUNT(*) AS q FROM a").linhas == [{"q": 400}]
     db.execute("COMMIT")
     db.fechar()
+
+
+def test_literal_negativo_no_where_e_no_insert(tmp_path):
+    db = _db(tmp_path, "neg.db")
+    db.execute("CREATE TABLE t (id INT PRIMARY KEY, v INT)")
+    db.execute("INSERT INTO t VALUES (1, -5), (2, 10)")
+    assert db.execute("SELECT * FROM t WHERE v > -10 AND v < 0").linhas == [{"id": 1, "v": -5}]
+    db.execute("UPDATE t SET v = v + -2 WHERE id = 2")
+    assert db.execute("SELECT v FROM t WHERE id = 2").linhas == [{"v": 8}]
+    db.fechar()

@@ -701,6 +701,9 @@ class Database:
         op = expr["op"]
         if op == "lit":
             return expr["valor"]
+        if op == "neg":
+            valor = self._valor(expr["argumento"], linha, meta)
+            return None if valor is None else -valor
         if op == "col":
             return self._coluna_do_nome(expr["nome"], linha, meta)
         if op == "and":

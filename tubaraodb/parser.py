@@ -1012,6 +1012,17 @@ class Parser:
 
     def primario(self) -> Dict:
         token = self.atual()
+        if token.tipo == "OP" and token.valor in ("-", "+"):
+            self.avancar()
+            alvo = self.primario()
+            if token.valor == "+":
+                return alvo
+            if alvo.get("op") == "lit" and isinstance(alvo.get("valor"), (int, float)) \
+                    and not isinstance(alvo.get("valor"), bool):
+                alvo = dict(alvo)
+                alvo["valor"] = -alvo["valor"]
+                return alvo
+            return {"op": "neg", "argumento": alvo}
         if token.tipo == "PONT" and token.valor == "(":
             self.avancar()
             if self.e_palavra("SELECT"):
@@ -1059,6 +1070,14 @@ class Parser:
 
     def valor(self) -> Any:
         token = self.atual()
+        if token.tipo == "OP" and token.valor in ("-", "+"):
+            self.avancar()
+            bruto = self.valor()
+            if token.valor == "+":
+                return bruto
+            if isinstance(bruto, (int, float)) and not isinstance(bruto, bool):
+                return -bruto
+            raise self.erro("sinal de menos so vale para numero")
         if token.tipo == "NUMBER":
             self.avancar()
             return token.valor
