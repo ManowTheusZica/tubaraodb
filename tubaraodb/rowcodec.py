@@ -22,6 +22,11 @@ from typing import Any, Dict, List
 
 from .catalog import TIPOS_NORMALIZADOS
 
+_INT = struct.Struct("<q")
+_REAL = struct.Struct("<d")
+_U32 = struct.Struct("<I")
+_U16 = struct.Struct("<H")
+
 TAG_NULL = 0
 TAG_INT = 1
 TAG_REAL = 2
@@ -31,6 +36,73 @@ TAG_TEXT = 4
 
 class LinhaInvalida(Exception):
     pass
+
+
+def _converter(valor: Any, tipo: str) -> Any:
+    if valor is None:
+        return None
+    if tipo == "INT":
+        return int(valor)
+    if tipo == "REAL":
+        return float(valor)
+    if tipo == "BOOL":
+        return bool(valor)
+    return str(valor)
+
+
+class CodificadorJSON:
+    """Formato de debug: legivel com `strings`, mas caro de decodificar."""
+
+    nome = "json"
+
+    def codificar(self, linha: Dict[str, Any], rid: int) -> bytes:
+        copia = dict(linha)
+        copia["_rid"] = rid
+        return json.dumps(copia, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
+    def decodificar(self, blob: bytes) -> Dict[str, Any]:
+        tamanho_total = len(blob)
+        if tamanho_total < 4:
+            raise LinhaInvalida("linha truncada")
+        rid = _U32.unpack_from(blob, 0)[0]
+        posicao = 4
+        linha: Dict[str, Any] = {}
+        colunas = self.colunas
+        padroes = self.padroes
+        tipos = self.tipos
+        for indice in range(len(colunas)):
+            nome = colunas[indice]
+            if posicao >= tamanho_total:
+                linha[nome] = _converter(padroes[indice], tipos[indice])
+                continue
+            tag = blob[posicao]
+            posicao += 1
+            if tag == 0:
+                linha[nome] = None
+            elif tag == 1:
+                linha[nome] = _INT.unpack_from(blob, posicao)[0]
+                posicao += 8
+            elif tag == 2:
+                linha[nome] = _REAL.unpack_from(blob, posicao)[0]
+                posicao += 8
+            elif tag == 3:
+                linha[nome] = blob[posicao] == 1
+                posicao += 1
+            elif tag == 4:
+                if posicao + 2 > tamanho_total:
+                    raise LinhaInvalida("linha truncada em %s" % nome)
+                tamanho_valor = _U16.unpack_from(blob, posicao)[0]
+                posicao += 2
+                fim_valor = posicao + tamanho_valor
+                if fim_valor > tamanho_total:
+                    raise LinhaInvalida("texto truncado em %s" % nome)
+                linha[nome] = blob[posicao:fim_valor].decode("utf-8")
+                posicao = fim_valor
+            else:
+                raise LinhaInvalida("tag desconhecida %d em %s" % (tag, nome))
+        linha["_rid"] = rid
+        return linha
+
 
 
 def _converter(valor: Any, tipo: str) -> Any:

@@ -173,3 +173,31 @@ def test_select_estrela_respeita_coluna_oculta(tmp_path):
     linhas = db.execute("SELECT * FROM a").linhas
     assert linhas == [{"id": 1, "nome": "ana"}]
     db.fechar()
+
+
+def test_drop_column_apaga_os_bytes_na_hora(tmp_path):
+    db = _db(tmp_path, "dc.db")
+    db.execute("CREATE TABLE a (id INT PRIMARY KEY, nome TEXT, lixo TEXT)")
+    marcador = "LIXO-QUE-NAO-DEVE-SOBREVIVER"
+    for i in range(120):
+        db.execute("INSERT INTO a VALUES (%d, 'n%d', '%s')" % (i, i, marcador))
+    db.execute("ALTER TABLE a DROP COLUMN lixo")
+    assert db.execute("SELECT COUNT(*) AS q FROM a").linhas == [{"q": 120}]
+    assert db.execute("SELECT * FROM a").colunas == ["id", "nome"]
+    # a coluna sai do arquivo, nao fica esperando VACUUM
+    assert marcador.encode() not in open(db.caminho, "rb").read()
+    db.fechar()
+
+
+def test_snapshot_comprime_paginas(tmp_path):
+    db = _db(tmp_path, "sc.db")
+    db.execute("CREATE TABLE a (id INT PRIMARY KEY, nome TEXT)")
+    for i in range(400):
+        db.execute("INSERT INTO a VALUES (%d, 'texto repetido %d')" % (i, i))
+    db.execute("BEGIN SNAPSHOT")
+    congelado = db.pager._snapshot
+    bruto = sum(len(pagina) for pagina in congelado.values())
+    assert bruto < len(congelado) * db.pager.page_size  # comprimido
+    assert db.execute("SELECT COUNT(*) AS q FROM a").linhas == [{"q": 400}]
+    db.execute("COMMIT")
+    db.fechar()

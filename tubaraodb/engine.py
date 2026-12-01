@@ -952,27 +952,44 @@ class Database:
         )
 
     def _alter_drop(self, comando: Dict) -> Resultado:
-        """DROP COLUMN e' logico: a coluna some das consultas e o VACUUM remove."""
+        """DROP COLUMN apaga os bytes na hora: le' as linhas, remove a coluna e
+        regrava. As paginas antigas voltam para a free list."""
         meta = self._meta(comando["tabela"])
         coluna = comando["coluna"]
         if coluna not in self._colunas(meta):
             raise ErroSQL("coluna '%s' nao existe em %s" % (coluna, meta["nome"]))
         if coluna == meta.get("pk"):
             raise ErroSQL("nao da para remover a coluna da chave primaria")
-        if any(coluna == col["nome"] for col in (meta.get("colunas") or []) if col.get("oculta")):
-            raise ErroSQL("coluna '%s' ja foi removida" % coluna)
-        for info_coluna in meta["colunas"]:
-            if info_coluna["nome"] == coluna:
-                info_coluna["oculta"] = True
+
+        tabela = self._tabela(meta["nome"])
+        linhas = [(rid, dict(linha)) for rid, linha in tabela.registros()]
+        paginas_antigas = tabela.paginas()
+
+        meta["colunas"] = [c for c in meta["colunas"] if c["nome"] != coluna]
         meta["indices"] = [i for i in self._indices(meta) if i["coluna"] != coluna]
         meta["estrangeiras"] = [
             fk for fk in (meta.get("estrangeiras") or []) if fk["coluna"] != coluna
         ]
         self._tabelas.pop(meta["nome"], None)
+        tabela_nova = self._tabela(meta["nome"])
+
+        for rid, _linha in linhas:
+            tabela_nova.remover(rid)
+        for _rid, linha in linhas:
+            linha.pop(coluna, None)
+            tabela_nova.inserir(linha)
+        tabela_nova.compactar()
+        em_uso = set(tabela_nova.paginas())
+        for page_id in paginas_antigas:
+            if page_id not in em_uso:
+                self.pager.liberar(page_id)
+        # compacta o arquivo: os bytes da coluna nao ficam no disco esperando VACUUM
+        self._vacuum_sql()
+        self._reconstruir_indices(meta)
         self.catalogo.marcar_sujo()
         return Resultado(
-            mensagem="coluna %s removida de %s (logico; espaco volta no VACUUM)"
-            % (coluna, meta["nome"])
+            mensagem="coluna %s removida de %s (%d linha(s) regravada(s))"
+            % (coluna, meta["nome"], len(linhas))
         )
 
     def _alter_rename(self, comando: Dict) -> Resultado:

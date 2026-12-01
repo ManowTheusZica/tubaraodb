@@ -165,6 +165,13 @@ class Tabela:
     def ultima(self) -> int:
         return self.meta.get("last_page") or self.raiz
 
+    def compactar(self) -> None:
+        """Reescreve cada pagina sem os bytes mortos (slots apagados)."""
+        for page_id in self.paginas():
+            pagina = self._carregar(page_id)
+            pagina.compactar()
+            self._marcar(pagina)
+
     def paginas(self) -> List[int]:
         """Cadeia de paginas do heap (para free list no DROP TABLE)."""
         ids = []

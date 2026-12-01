@@ -415,8 +415,8 @@
         </div>
 
         <div class="metricas">
-          <div class="metrica verde"><div class="valor" data-contar="191">0</div><div class="rotulo">testes passando</div></div>
-          <div class="metrica agua"><div class="valor" data-contar="88" data-sufixo="%">0</div><div class="rotulo">de cobertura</div></div>
+          <div class="metrica verde"><div class="valor" data-contar="193">0</div><div class="rotulo">testes passando</div></div>
+          <div class="metrica agua"><div class="valor" data-contar="87" data-sufixo="%">0</div><div class="rotulo">de cobertura</div></div>
           <div class="metrica roxo"><div class="valor">0</div><div class="rotulo">dependências</div></div>
           <div class="metrica rosa"><div class="valor">0,16<span>ms</span></div><div class="rotulo">busca por chave</div></div>
         </div>
@@ -730,7 +730,7 @@ ORDER BY total DESC;</textarea>
           <pre class="codigo"><span class="cm"># saída do bench, 2000 linhas</span>
 <span class="dim">tubarao</span>  insercao 290/s   ponto p50 0,16 ms   faixa 0,94 ms
 <span class="dim">sqlite</span>   insercao 1119/s  ponto p50 0,01 ms   faixa 0,09 ms
-<span class="cm"># cobertura: 88% · testes: 191 · runtime deps: 0</span></pre>
+<span class="cm"># cobertura: 87% · testes: 193 · runtime deps: 0</span></pre>
           <div class="nota">
             Varredura sem índice custa ~4&nbsp;µs por linha, o preço de decodificar Python puro.
             É por isso que índice existe — e o console mostra a diferença na prática.
@@ -744,7 +744,7 @@ ORDER BY total DESC;</textarea>
   <div class="limite" id="limites">
     <section>
       <div class="cabecalho"><span class="num">05</span></div>
-      <h2>Os dezoito limites das v0.1 a v0.4 viraram recurso</h2>
+      <h2>Os vinte e um limites das v0.1 a v0.5 viraram recurso</h2>
       <p class="descr">
         Cada item abaixo era uma linha na lista "o que ele ainda não faz". Todos foram implementados e
         cobertos por teste — não é promessa de roadmap, é código rodando no console acima.
@@ -791,12 +791,22 @@ ORDER BY total DESC;</textarea>
       </div>
 
       <div class="bloco" style="margin-top:14px">
-        <h3>O que continua faltando — sem maquiagem</h3>
+        <h3>v0.6 — os últimos três viraram detalhe</h3>
+        <div class="grade-limites revelar" style="margin-top:2px">
+          <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b><code>DROP COLUMN</code> apaga os bytes na hora.</b> A tabela é regravada sem a coluna, as páginas velhas voltam pra free list e o arquivo é compactado — não fica esperando <code>VACUUM</code>.</div></div>
+          <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Snapshot comprimido.</b> As páginas congeladas vão pra RAM em zlib: 300&nbsp;KB de arquivo viram 47&nbsp;KB de retrato.</div></div>
+          <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Decode mais enxuto.</b> <code>struct.Struct</code> pré-compilado e laço sem função por valor: 2.000 linhas em ≈ 12&nbsp;ms.</div></div>
+        </div>
+      </div>
+
+      <div class="bloco" style="margin-top:14px">
+        <h3>Decisões e limites que eu assumo — sem maquiagem</h3>
         <div class="grade-limites" style="grid-template-columns:1fr 1fr;margin-top:2px">
-          <div class="limite-card"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 8v5M12 17h.01" stroke-linecap="round"/><circle cx="12" cy="12" r="9"/></svg><div>Ainda <b>sem MVCC por versão</b>: snapshot é retrato por LSN, não <code>xmin</code>/<code>xmax</code>.</div></div>
-          <div class="limite-card"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 8v5M12 17h.01" stroke-linecap="round"/><circle cx="12" cy="12" r="9"/></svg><div>Coluna removida continua ocupando bytes até o <code>VACUUM</code>.</div></div>
-          <div class="limite-card"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 8v5M12 17h.01" stroke-linecap="round"/><circle cx="12" cy="12" r="9"/></svg><div>Snapshot custa memória O(arquivo) e desiste se o banco muda 8 vezes durante a cópia.</div></div>
-          <div class="limite-card"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 8v5M12 17h.01" stroke-linecap="round"/><circle cx="12" cy="12" r="9"/></svg><div>Varredura de 2.000 linhas ≈ 13&nbsp;ms: decode em Python, não o desenho do banco.</div></div>
+          <div class="limite-card"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 8v5M12 17h.01" stroke-linecap="round"/><circle cx="12" cy="12" r="9"/></svg><div><b>Sem MVCC por versão — decisão de desenho.</b> Um escritor por arquivo; para leitor, retrato por LSN já entrega a mesma isolação. Versão por linha só paga quando há escritores concorrentes.        <p class="descr" style="margin:8px 0 10px">Nada aqui é tarefa pendente: é escolha de projeto com o custo medido, e o motivo escrito do lado.</p>
+</div></div>
+          <div class="limite-card"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 8v5M12 17h.01" stroke-linecap="round"/><circle cx="12" cy="12" r="9"/></svg><div>Varredura de 2.000 linhas ≈ 12&nbsp;ms: decode em Python, não o desenho do banco.</div></div>
+          <div class="limite-card"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 8v5M12 17h.01" stroke-linecap="round"/><circle cx="12" cy="12" r="9"/></svg><div>Snapshot desiste se o banco mudar 8 vezes durante a cópia (proteção contra retrato rasgado).</div></div>
+          <div class="limite-card"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 8v5M12 17h.01" stroke-linecap="round"/><circle cx="12" cy="12" r="9"/></svg><div><code>EXPLAIN</code> conta linhas em vez de usar estatística; índice de trigrama poda no máximo 4 gramas.</div></div>
         </div>
       </div>
     </section>

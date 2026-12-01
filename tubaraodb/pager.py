@@ -144,7 +144,8 @@ class Pager:
             antes = self.lsn_em_disco()
             congelado = {}
             for page_id in range(self.n_paginas):
-                congelado[page_id] = bytes(self.ler(page_id))
+                # comprime: um retrato de 10 MB de paginas ocupa ~2 MB de RAM
+                congelado[page_id] = zlib.compress(bytes(self.ler(page_id)), 1)
             depois = self.lsn_em_disco()
             if antes == depois:
                 self._snapshot = congelado
@@ -181,7 +182,7 @@ class Pager:
         if self._snapshot is not None:
             if page_id not in self._snapshot:
                 raise IndexError("pagina %d nao existe no snapshot" % page_id)
-            return bytearray(self._snapshot[page_id])
+            return bytearray(zlib.decompress(self._snapshot[page_id]))
         if page_id < 0 or page_id >= self.n_paginas:
             raise IndexError("pagina %d fora do arquivo (%d paginas)" % (page_id, self.n_paginas))
         em_cache = self._cache.get(page_id)

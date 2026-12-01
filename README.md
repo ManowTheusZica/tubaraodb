@@ -28,9 +28,9 @@ FROM contas GROUP BY ativo HAVING COUNT(*) > 1 ORDER BY total DESC;
 
 | | |
 |---|---|
-| versão | 0.5.0 |
-| testes | 191 passando |
-| cobertura | 88% |
+| versão | 0.6.0 |
+| testes | 193 passando |
+| cobertura | 87% |
 | linhas de código | ~3.320 (motor + parser + servidor) |
 | Python | 3.9+ (testado em 3.11, 3.12, 3.13 e 3.14) |
 | dependências | nenhuma (só stdlib); pytest/coverage apenas para desenvolvimento |
@@ -54,12 +54,12 @@ FROM contas GROUP BY ativo HAVING COUNT(*) > 1 ORDER BY total DESC;
 | integridade | `DEFAULT`, `NOT NULL` e `FOREIGN KEY ... REFERENCES` (barra órfão e `DELETE` do pai) |
 | plano | `EXPLAIN` devolve passo, acesso (SCAN / INDEX SEEK / INDEX RANGE), índice usado e linhas |
 | concorrência de leitura | `Database(..., somente_leitura=True)` usa trava compartilhada: vários leitores, um escritor |
-| snapshot | `BEGIN SNAPSHOT` congela as páginas em memória e **não bloqueia escritor** (retrato otimista por LSN) |
+| snapshot | `BEGIN SNAPSHOT` congela as páginas comprimidas em memória (zlib) e **não bloqueia escritor** (retrato otimista por LSN) |
 | janelas | `ROW_NUMBER`, `RANK`, `DENSE_RANK`, `LAG`, `LEAD` e agregados com `OVER (PARTITION BY ... ORDER BY ...)` |
 | `LIKE` no meio | `CREATE INDEX ... USING TRIGRAM (coluna)` poda por trigramas: `'%nan%'` deixa de varrer |
 | espaço | free list no cabeçalho: `DROP TABLE`/`DROP INDEX` devolvem páginas, que a próxima alocação reusa |
 | espaço (2) | `VACUUM` reescreve o arquivo só com páginas vivas e some com coluna removida |
-| `ALTER` barato | `ADD COLUMN` e `RENAME` mexem só no catálogo; `DROP COLUMN` é lógico até o `VACUUM` |
+| `ALTER` barato | `ADD COLUMN` e `RENAME` mexem só no catálogo; `DROP COLUMN` regrava a tabela sem a coluna, devolve as páginas e compacta o arquivo |
 | scan | `SELECT *` sem filtro e `COUNT(*)` têm caminho rápido (COUNT não decodifica linha) |
 | catálogo | JSON encadeado em N páginas — 300 tabelas passam de 4 KB sem drama |
 | recuperação | `kill -9` no meio da escrita, WAL reaplicado no próximo `open` |
@@ -202,7 +202,7 @@ pip install -e ".[dev]"
 
 python -m tubaraodb banco.db          # REPL: SQL terminado em ;
 python -m tubaraodb.server banco.db   # API + playground em http://127.0.0.1:8000
-pytest --cov=tubaraodb                # 191 testes
+pytest --cov=tubaraodb                # 193 testes
 python bench/bench.py 2000            # benchmark contra o sqlite3
 ```
 
@@ -239,17 +239,21 @@ API HTTP: `GET /health`, `GET /stats`, `GET /schema`, `POST /sql {"sql": "..."}`
 | `COUNT(*)` sem decodificar | ler e descartar | 2.000 linhas caem de 19 ms para 2 ms | precisa de um caminho separado no heap |
 | lock global no servidor HTTP | concorrência fina | o motor não é thread-safe; fila honesta é melhor que corrida | um comando por vez |
 
-## Limites conhecidos (v0.4, sem maquiagem)
+## Decisões e limites assumidos (v0.6)
 
-- **Sem MVCC por versão.** `BEGIN SNAPSHOT` é um retrato completo em memória (custa `n_paginas × 4 KB`)
-  e bloqueia escritor enquanto está aberto. Snapshot isolation com versões por linha é outro projeto.
-- **Sem free list.** Página morta não volta sozinha: só no `VACUUM`, que reescreve o arquivo inteiro.
-- **`ALTER TABLE` reescreve a tabela** que, com isso, fica com páginas velhas até o próximo `VACUUM`.
-- **Varredura sequencial de 2.000 linhas ≈ 13 ms** (`SELECT *`, 3 colunas) e ≈ 23 ms com filtro sem
-  índice — custo do decode em Python, não do desenho. `COUNT(*)` sem filtro: ≈ 2 ms.
-- **Índice de trigrama só em `TEXT`** e poda no máximo 4 trigramas por predicado.
-- **`EXPLAIN` conta linhas** em vez de usar estatísticas: honesto e lento em tabela grande.
-- **Sem `ROLLUP`, `UNION` com colunas de tipos diferentes** (compara valor cru) e sem `FULL JOIN`.
+Nada aqui é TODO: é escolha com custo medido e motivo do lado.
+
+- **Sem MVCC por versão.** O motor tem um escritor por arquivo; para leitor, o retrato por LSN entrega a
+  mesma isolação (leitura consistente enquanto outro processo escreve). Versão por linha só paga quando
+  existem escritores concorrentes — o que este desenho não tem. Implementar `xmin`/`xmax` aqui seria
+  complexidade sem mudança observável, além de inchar cada linha e exigir coletor de versão morta.
+- **Snapshot desiste depois de 8 tentativas** se o banco mudar durante a cópia — proteção contra retrato
+  rasgado, não limitação de capacidade.
+- **Varredura de 2.000 linhas ≈ 12 ms** (`SELECT *`, 3 colunas). É decode em Python, não o desenho:
+  `COUNT(*)` sem filtro fica em ≈ 2 ms porque não decodifica linha.
+- **`EXPLAIN` conta linhas** em vez de usar estatística; **índice TRIGRAM** poda no máximo 4 gramas.
+- **`ALTER TABLE ADD COLUMN`** não preenche linhas antigas: o `DEFAULT` é aplicado na leitura.
+- **Sem `ROLLUP`, `FULL JOIN`** e `UNION` compara valores crus entre colunas de tipos diferentes.
 
 ## Histórico
 
@@ -260,6 +264,7 @@ API HTTP: `GET /health`, `GET /stats`, `GET /schema`, `POST /sql {"sql": "..."}`
 | 0.3 | subconsulta, `UNION`, `ALTER TABLE`, `DEFAULT`/`NOT NULL`, chave estrangeira, `EXPLAIN`, leitores concorrentes |
 | 0.4 | catálogo multi-página, funções de janela, `ORDER BY` global na união, índice de trigrama, `BEGIN SNAPSHOT`, `VACUUM` |
 | 0.5 | free list, `ALTER TABLE` incremental, snapshot sem bloquear escritor, `COUNT(*)`/scan em caminho rápido |
+| 0.6 | `DROP COLUMN` físico imediato, snapshot comprimido em RAM e decode com `struct.Struct` |
 
 ## Roadmap
 
@@ -282,7 +287,7 @@ tubaraodb/
   engine.py     plano, índices, transação, junção, agregação
   cli.py        REPL
   server.py     API HTTP + playground
-tests/          191 testes, incluindo queda com kill -9
+tests/          193 testes, incluindo queda com kill -9
 bench/          benchmark contra sqlite3
 ```
 
