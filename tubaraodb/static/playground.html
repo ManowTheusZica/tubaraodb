@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TubarãoDB — console</title>
+<style>
+  :root{
+    --fundo:#0b0f14; --fundo2:#11161d; --borda:#1e2733; --texto:#e6edf3;
+    --fraco:#8b98a5; --acento:#22c55e; --acento2:#38bdf8; --erro:#f87171;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(1200px 600px at 80% -10%,#12202b 0%,var(--fundo) 55%);
+    color:var(--texto);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100vh}
+  header{display:flex;align-items:center;gap:14px;padding:18px 22px;border-bottom:1px solid var(--borda);
+    background:rgba(11,15,20,.75);backdrop-filter:blur(8px);position:sticky;top:0;z-index:5}
+  .logo{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;font-size:19px;
+    background:linear-gradient(135deg,#0ea5e9,#22c55e);box-shadow:0 6px 18px rgba(34,197,94,.25)}
+  h1{font-size:16px;margin:0;letter-spacing:.3px}
+  h1 span{color:var(--fraco);font-weight:400;font-size:12px;margin-left:8px}
+  .selos{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+  .selo{font-size:11.5px;color:var(--fraco);border:1px solid var(--borda);border-radius:999px;
+    padding:5px 10px;background:var(--fundo2);font-family:var(--mono)}
+  .selo b{color:var(--texto);font-weight:600}
+  .ponto{width:7px;height:7px;border-radius:50%;background:var(--acento);display:inline-block;margin-right:6px;
+    box-shadow:0 0 10px var(--acento)}
+  main{display:grid;grid-template-columns:minmax(320px,42%) 1fr;gap:16px;padding:16px;max-width:1500px;margin:0 auto}
+  @media (max-width:980px){main{grid-template-columns:1fr}}
+  .painel{background:linear-gradient(180deg,rgba(255,255,255,.02),transparent),var(--fundo2);
+    border:1px solid var(--borda);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;min-height:0}
+  .topo{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--borda)}
+  .topo h2{font-size:12.5px;margin:0;color:var(--fraco);font-weight:600;letter-spacing:.6px;text-transform:uppercase}
+  .acoes{margin-left:auto;display:flex;gap:8px}
+  button{font:inherit;font-size:12.5px;cursor:pointer;border-radius:9px;border:1px solid var(--borda);
+    background:#18202a;color:var(--texto);padding:7px 12px;transition:.15s}
+  button:hover{border-color:#2f3d4d;background:#1d2734}
+  button.principal{background:linear-gradient(135deg,#16a34a,#22c55e);border-color:transparent;color:#04120a;font-weight:700}
+  button.principal:hover{filter:brightness(1.08)}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  textarea{flex:1;min-height:260px;resize:vertical;border:0;outline:0;background:transparent;color:var(--texto);
+    font-family:var(--mono);font-size:13.5px;line-height:1.6;padding:14px}
+  .exemplos{display:flex;gap:8px;flex-wrap:wrap;padding:10px 14px;border-top:1px solid var(--borda)}
+  .chip{font-family:var(--mono);font-size:11.5px;color:var(--acento2);background:rgba(56,189,248,.08);
+    border:1px solid rgba(56,189,248,.25);border-radius:999px;padding:5px 10px;cursor:pointer}
+  .chip:hover{background:rgba(56,189,248,.16)}
+  .resultado{flex:1;overflow:auto;padding:0}
+  .vazio{padding:26px;color:var(--fraco);font-size:13px;text-align:center}
+  table{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:12.5px}
+  th{position:sticky;top:0;text-align:left;background:#151d26;color:var(--fraco);font-weight:600;
+    padding:9px 12px;border-bottom:1px solid var(--borda);white-space:nowrap}
+  td{padding:8px 12px;border-bottom:1px solid rgba(30,39,51,.6);white-space:nowrap}
+  tr:hover td{background:rgba(56,189,248,.05)}
+  td.nulo{color:#5c6b7a;font-style:italic}
+  .rodape{display:flex;gap:14px;padding:10px 14px;border-top:1px solid var(--borda);font-size:12px;color:var(--fraco);
+    font-family:var(--mono);flex-wrap:wrap}
+  .erro{margin:14px;padding:12px 14px;border-radius:10px;background:rgba(248,113,113,.08);
+    border:1px solid rgba(248,113,113,.35);color:#fecaca;font-family:var(--mono);font-size:12.5px;white-space:pre-wrap}
+  .ok{color:var(--acento)}
+  .piscar{animation:piscar .5s ease}
+  @keyframes piscar{from{opacity:.35}to{opacity:1}}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">🦈</div>
+  <h1>TubarãoDB <span>banco relacional escrito do zero</span></h1>
+  <div class="selos">
+    <div class="selo"><span class="ponto"></span><span id="saude">conectando…</span></div>
+    <div class="selo">páginas <b id="paginas">–</b></div>
+    <div class="selo">arquivo <b id="tamanho">–</b></div>
+    <div class="selo">tabelas <b id="tabelas">–</b></div>
+  </div>
+</header>
+
+<main>
+  <section class="painel">
+    <div class="topo">
+      <h2>SQL</h2>
+      <div class="acoes">
+        <button id="limpar">Limpar</button>
+        <button class="principal" id="executar">Executar ⏎</button>
+      </div>
+    </div>
+    <textarea id="editor" spellcheck="false">CREATE TABLE contas (id INT PRIMARY KEY, nome TEXT, saldo REAL, ativo BOOL);
+
+INSERT INTO contas VALUES (1, 'Ana', 1250.50, true), (2, 'Bruno', 87.00, true), (3, 'Carla', 0, false);
+
+SELECT nome, saldo FROM contas WHERE ativo = true ORDER BY saldo DESC;</textarea>
+    <div class="exemplos">
+      <span class="chip" data-sql="SELECT * FROM contas ORDER BY id">tudo</span>
+      <span class="chip" data-sql="SELECT * FROM contas WHERE saldo > 100">saldo &gt; 100</span>
+      <span class="chip" data-sql="SELECT nome FROM contas WHERE nome LIKE 'A%'">like A%</span>
+      <span class="chip" data-sql="UPDATE contas SET saldo = saldo + 10 WHERE id = 1">update</span>
+      <span class="chip" data-sql="DELETE FROM contas WHERE ativo = false">delete</span>
+      <span class="chip" data-sql="DROP TABLE contas">drop</span>
+    </div>
+  </section>
+
+  <section class="painel">
+    <div class="topo">
+      <h2>Resultado</h2>
+      <div class="acoes"><button id="atualizar">Atualizar métricas</button></div>
+    </div>
+    <div class="resultado" id="resultado">
+      <div class="vazio">Escreva uma consulta e aperte <b>Ctrl+Enter</b>.<br>
+        Dica: os botões executam uma instrução por vez — o banco não tem transação multi-comando.</div>
+    </div>
+    <div class="rodape">
+      <span id="tempo">—</span>
+      <span id="linhas">—</span>
+      <span id="mensagem"></span>
+    </div>
+  </section>
+</main>
+
+<script>
+const editor = document.getElementById('editor');
+const resultado = document.getElementById('resultado');
+const tempo = document.getElementById('tempo');
+const linhas = document.getElementById('linhas');
+const mensagem = document.getElementById('mensagem');
+const botao = document.getElementById('executar');
+
+function formatarBytes(n){
+  if (n === undefined || n === null) return '–';
+  if (n < 1024) return n + ' B';
+  if (n < 1024*1024) return (n/1024).toFixed(0) + ' KB';
+  return (n/1024/1024).toFixed(1) + ' MB';
+}
+
+function celula(valor){
+  const td = document.createElement('td');
+  if (valor === null || valor === undefined) { td.textContent = 'NULL'; td.className = 'nulo'; }
+  else if (typeof valor === 'boolean') { td.textContent = valor ? 'true' : 'false'; }
+  else { td.textContent = String(valor); }
+  return td;
+}
+
+function mostrarTabela(colunas, linhasDados){
+  if (!colunas || !colunas.length){ resultado.innerHTML = ''; return; }
+  const tabela = document.createElement('table');
+  const thead = document.createElement('thead');
+  const tr = document.createElement('tr');
+  colunas.forEach(c => { const th = document.createElement('th'); th.textContent = c; tr.appendChild(th); });
+  thead.appendChild(tr); tabela.appendChild(thead);
+  const tbody = document.createElement('tbody');
+  linhasDados.forEach(linha => {
+    const trl = document.createElement('tr');
+    colunas.forEach(c => trl.appendChild(celula(linha[c])));
+    tbody.appendChild(trl);
+  });
+  tabela.appendChild(tbody);
+  resultado.innerHTML = '';
+  resultado.appendChild(tabela);
+}
+
+function mostrarErro(texto){
+  resultado.innerHTML = '';
+  const div = document.createElement('div');
+  div.className = 'erro';
+  div.textContent = texto;
+  resultado.appendChild(div);
+}
+
+async function executar(){
+  const sql = editor.value.trim();
+  if (!sql) return;
+  botao.disabled = true;
+  botao.textContent = 'Executando…';
+  try {
+    const resposta = await fetch('/sql', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({sql: sql})
+    });
+    const dados = await resposta.json();
+    if (!resposta.ok || dados.erro){
+      mostrarErro(dados.erro || ('HTTP ' + resposta.status));
+      tempo.textContent = '—'; linhas.textContent = '—'; mensagem.textContent = '';
+    } else if (dados.columns && dados.columns.length){
+      mostrarTabela(dados.columns, dados.rows);
+      tempo.textContent = dados.ms.toFixed(2) + ' ms';
+      linhas.textContent = dados.rows.length + ' linha(s)';
+      mensagem.textContent = '';
+    } else {
+      resultado.innerHTML = '<div class="vazio ok">' + (dados.message || 'ok') + '</div>';
+      tempo.textContent = dados.ms.toFixed(2) + ' ms';
+      linhas.textContent = dados.rows_affected + ' linha(s) afetada(s)';
+      mensagem.textContent = '';
+    }
+    resultado.classList.remove('piscar'); void resultado.offsetWidth; resultado.classList.add('piscar');
+  } catch (erro) {
+    mostrarErro('falha de rede: ' + erro);
+  } finally {
+    botao.disabled = false;
+    botao.textContent = 'Executar ⏎';
+    atualizarMetricas();
+  }
+}
+
+async function atualizarMetricas(){
+  try {
+    const resposta = await fetch('/stats');
+    const dados = await resposta.json();
+    document.getElementById('saude').textContent = 'online';
+    document.getElementById('paginas').textContent = dados.paginas;
+    document.getElementById('tamanho').textContent = formatarBytes(dados.bytes);
+    document.getElementById('tabelas').textContent = Object.keys(dados.tabelas).length;
+  } catch (erro) {
+    document.getElementById('saude').textContent = 'offline';
+  }
+}
+
+botao.addEventListener('click', executar);
+document.getElementById('atualizar').addEventListener('click', atualizarMetricas);
+document.getElementById('limpar').addEventListener('click', () => { editor.value = ''; editor.focus(); });
+editor.addEventListener('keydown', evento => {
+  if ((evento.ctrlKey || evento.metaKey) && evento.key === 'Enter'){ evento.preventDefault(); executar(); }
+});
+document.querySelectorAll('.chip').forEach(chip => {
+  chip.addEventListener('click', () => { editor.value = chip.dataset.sql; editor.focus(); });
+});
+
+atualizarMetricas();
+</script>
+</body>
+</html>

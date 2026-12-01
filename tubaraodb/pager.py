@@ -1,0 +1,187 @@
+"""Pager: paginas de tamanho fixo em um arquivo unico, com checksum por pagina.
+
+Layout do arquivo:
+
+    pagina 0 ......... cabecalho do banco (magic, page_size, n_paginas, lsn)
+    pagina 1 ......... catalogo (JSON)
+    pagina 2..N ...... dados (heap das tabelas)
+
+Cada pagina tem 4 bytes de CRC32 no inicio, calculado sobre o resto. Ler uma
+pagina que nao bate o checksum levanta PageCorrompida em vez de devolver lixo:
+erro de disco tem que aparecer, nao virar resposta errada.
+
+Toda escrita passa pelo WAL antes de tocar o arquivo (write-ahead), ver wal.py.
+"""
+from __future__ import annotations
+
+import os
+import struct
+import zlib
+from pathlib import Path
+from typing import List, Optional
+
+PAGE_SIZE = 4096
+MAGIC = b"TUBARAO1"
+CABECALHO_FORMATO = "<8sIIQ"  # magic, page_size, n_paginas, lsn
+CABECALHO_TAM = struct.calcsize(CABECALHO_FORMATO)
+
+PAGINA_CABECALHO = 0
+PAGINA_CATALOGO = 1
+PRIMEIRA_PAGINA_LIVRE = 2
+
+
+class PageCorrompida(Exception):
+    """Checksum nao bateu: o conteudo em disco nao e' o que foi gravado."""
+
+
+class DatabaseInvalido(Exception):
+    """Arquivo nao parece um banco do TubaraoDB."""
+
+
+def _crc(dados: bytes) -> int:
+    return zlib.crc32(dados) & 0xFFFFFFFF
+
+
+class Pager:
+    def __init__(self, caminho, page_size: int = PAGE_SIZE):
+        self.caminho = Path(caminho)
+        self.page_size = page_size
+        self.n_paginas = 0
+        self.lsn = 0
+        self._cache = {}
+        self._cache_max = 512
+        novo = not self.caminho.exists() or self.caminho.stat().st_size == 0
+        self.arquivo = open(self.caminho, "r+b" if not novo else "w+b")
+        if novo:
+            self._inicializar()
+        else:
+            self._ler_cabecalho()
+
+    # ------------------------------------------------------------ ciclo de vida
+
+    def _inicializar(self) -> None:
+        self.n_paginas = PRIMEIRA_PAGINA_LIVRE
+        self.lsn = 0
+        self.arquivo.seek(0)
+        self.arquivo.write(bytearray(self.page_size * PRIMEIRA_PAGINA_LIVRE))
+        self.arquivo.flush()
+        # pagina 0 (cabecalho) e pagina 1 (catalogo) nascem com CRC valido:
+        # pagina zerada sem CRC daria PageCorrompida no primeiro open
+        self.escrever(PAGINA_CABECALHO, self.cabecalho_bytes())
+        self.escrever(PAGINA_CATALOGO, pagina_nova(self.page_size))
+        self.sincronizar()
+
+    def _ler_cabecalho(self) -> None:
+        self.arquivo.seek(0)
+        bruto = self.arquivo.read(self.page_size)
+        if len(bruto) < 4 + CABECALHO_TAM:
+            raise DatabaseInvalido("arquivo curto demais para ser um banco")
+        magic, page_size, n_paginas, lsn = struct.unpack(
+            CABECALHO_FORMATO, bruto[4 : 4 + CABECALHO_TAM]
+        )
+        if magic != MAGIC:
+            raise DatabaseInvalido("magic invalido: nao e' um banco TubaraoDB")
+        if page_size != self.page_size:
+            raise DatabaseInvalido(
+                "page_size do arquivo (%d) difere do configurado (%d)"
+                % (page_size, self.page_size)
+            )
+        self.n_paginas = n_paginas
+        self.lsn = lsn
+
+    def fechar(self) -> None:
+        self._cache.clear()
+        if not self.arquivo.closed:
+            self.arquivo.flush()
+            os.fsync(self.arquivo.fileno())
+            self.arquivo.close()
+
+    # ------------------------------------------------------------------ leitura
+
+    def ler(self, page_id: int) -> bytearray:
+        if page_id < 0 or page_id >= self.n_paginas:
+            raise IndexError("pagina %d fora do arquivo (%d paginas)" % (page_id, self.n_paginas))
+        em_cache = self._cache.get(page_id)
+        if em_cache is not None:
+            return bytearray(em_cache)
+        self.arquivo.seek(page_id * self.page_size)
+        bruto = self.arquivo.read(self.page_size)
+        if len(bruto) != self.page_size:
+            raise PageCorrompida("pagina %d truncada" % page_id)
+        dados = bytearray(bruto)
+        esperado = struct.unpack("<I", bytes(dados[:4]))[0]
+        if _crc(bytes(dados[4:])) != esperado:
+            raise PageCorrompida("checksum da pagina %d nao confere" % page_id)
+        if len(self._cache) < self._cache_max:
+            self._cache[page_id] = bytearray(dados)
+        return dados
+
+    # ------------------------------------------------------------------ escrita
+
+    def escrever(self, page_id: int, dados: bytearray) -> bytearray:
+        """Grava a pagina ja com o CRC recalculado. Nao faz fsync (quem manda e' o WAL)."""
+        if len(dados) != self.page_size:
+            raise ValueError("pagina precisa ter exatamente %d bytes" % self.page_size)
+        struct.pack_into("<I", dados, 0, _crc(bytes(dados[4:])))
+        self.arquivo.seek(page_id * self.page_size)
+        self.arquivo.write(dados)
+        if len(self._cache) < self._cache_max:
+            self._cache[page_id] = bytearray(dados)
+        return dados
+
+    def alocar(self) -> int:
+        """Reserva a proxima pagina. O cabecalho com o novo contador so' vai ao
+        disco (via WAL) quando a transacao commitar; quem garante isso e' o engine."""
+        page_id = self.n_paginas
+        self.n_paginas += 1
+        self.arquivo.seek(page_id * self.page_size)
+        # pagina alocada nasce com CRC valido: zerada sem CRC pareceria corrompida
+        self.arquivo.write(pagina_nova(self.page_size))
+        # mantem o contador visivel para quem abre o arquivo sem passar pelo
+        # engine; paginas alocadas e nao usadas nascem zeradas e sao inofensivas
+        self.escrever(PAGINA_CABECALHO, self.cabecalho_bytes())
+        return page_id
+
+    def cabecalho_bytes(self) -> bytearray:
+        """Imagem da pagina 0 com contador de paginas e LSN atuais."""
+        dados = bytearray(self.page_size)
+        # o offset 4 respeita o CRC no inicio da pagina
+        struct.pack_into(
+            CABECALHO_FORMATO, dados, 4, MAGIC, self.page_size, self.n_paginas, self.lsn
+        )
+        struct.pack_into("<I", dados, 0, _crc(bytes(dados[4:])))
+        return dados
+
+    def sincronizar(self) -> None:
+        self.arquivo.flush()
+        os.fsync(self.arquivo.fileno())
+
+
+def pagina_nova(page_size: int = PAGE_SIZE) -> bytearray:
+    """Pagina zerada com CRC valido (o CRC de 4 bytes zerados nao e' zero)."""
+    dados = bytearray(page_size)
+    struct.pack_into("<I", dados, 0, _crc(bytes(dados[4:])))
+    return dados
+
+
+def checar_pagina(dados: bytes, page_id: int = -1) -> bool:
+    if len(dados) < 4:
+        return False
+    esperado = struct.unpack("<I", dados[:4])[0]
+    return _crc(dados[4:]) == esperado
+
+
+def paginas_inteiras(caminho, page_size: int = PAGE_SIZE) -> List[int]:
+    """Ids das paginas com checksum valido. Usado pelo comando `tubarao check`."""
+    caminho = Path(caminho)
+    tamanho = caminho.stat().st_size
+    total = tamanho // page_size
+    boas = []
+    with open(caminho, "rb") as arquivo:
+        for page_id in range(total):
+            bruto = arquivo.read(page_size)
+            if len(bruto) != page_size:
+                break
+            if checar_pagina(bruto, page_id):
+                boas.append(page_id)
+    return boas
