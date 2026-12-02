@@ -1808,7 +1808,7 @@ python bench/bench_join.py   # hash join contra nested loop</code></pre>
     botao.disabled = true;
     botao.innerHTML = '<span class="giro"></span>Executando';
 
-    fetch(((typeof window.TUBARAO_API === 'string') ? window.TUBARAO_API : '') + '/sql', {
+    fetch(apiBase() + '/sql', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({sql: sql})
@@ -2194,16 +2194,41 @@ python bench/bench_join.py   # hash join contra nested loop</code></pre>
 
   window.addEventListener('error', function(e){ window.__ultimoErro = e.message; });
 
+  function apiBase(){
+    return (typeof window.TUBARAO_API === 'string') ? window.TUBARAO_API : '';
+  }
+
+  function testarMotor(base){
+    // /health e' barato e nao executa SQL
+    return fetch(base + '/health', {method: 'GET', cache: 'no-store'})
+      .then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(corpo){ return !!(corpo && corpo.status === 'ok'); })
+      .catch(function(){ return false; });
+  }
+
   (function conferirMotor(){
-    var base = (typeof window.TUBARAO_API === 'string') ? window.TUBARAO_API : '';
-    fetch(base + '/sql', {method: 'POST', cache: 'no-store',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({sql: 'SELECT 1 AS ok'})
-    }).then(function(r){ return r.ok ? r.json() : null; })
-      .then(function(corpo){
-        document.body.classList.toggle('sem-motor', !(corpo && corpo.columns && corpo.columns.length));
-      })
-      .catch(function(){ document.body.classList.add('sem-motor'); });
+    // procura um motor entre os candidatos (pagina local, tunel, localhost)
+    var candidatos = [];
+    if (Object.prototype.toString.call(window.TUBARAO_API_CANDIDATOS) === '[object Array]'){
+      candidatos = window.TUBARAO_API_CANDIDATOS.slice();
+    } else {
+      candidatos = [apiBase()];
+    }
+    var tentar = function(i){
+      if (i >= candidatos.length){
+        document.body.classList.add('sem-motor');
+        return;
+      }
+      testarMotor(candidatos[i] || '').then(function(ok){
+        if (ok){
+          window.TUBARAO_API = candidatos[i] || '';
+          document.body.classList.remove('sem-motor');
+        } else {
+          tentar(i + 1);
+        }
+      });
+    };
+    tentar(0);
   })();
 </script>
 </body>
