@@ -24,6 +24,11 @@ SELECT ativo, COUNT(*) AS q, SUM(saldo) AS total
 FROM contas GROUP BY ativo HAVING COUNT(*) > 1 ORDER BY total DESC;
 ```
 
+
+**Site:** https://manowtheuszica.github.io/tubaraodb/ — a página estática abre o console
+e conecta no motor quando encontra um servidor vivo (`/health`); sem servidor, ela avisa
+e mostra como rodar em 30 segundos.
+
 ## Status
 
 | | |
