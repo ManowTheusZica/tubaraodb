@@ -1477,7 +1477,7 @@ python bench/bench_join.py   # hash join contra nested loop</code></pre>
   </div>
 </div>
 
-<script src="config.js?v=11"></script>
+<script src="config.js?v=12"></script>
 <script>
 (function(){
   "use strict";
@@ -1933,6 +1933,10 @@ python bench/bench_join.py   # hash join contra nested loop</code></pre>
     }).catch(function(){
       $('ponto-status').classList.add('off');
       $('texto-status').textContent = 'offline';
+      // a API pode ser descoberta alguns instantes depois do load: tenta de novo
+      var tentativas = (window.__tentativasStats || 0) + 1;
+      window.__tentativasStats = tentativas;
+      if (tentativas <= 8) setTimeout(atualizarMetricas, 800);
     });
   }
 

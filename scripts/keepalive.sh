@@ -51,6 +51,7 @@ window.TUBARAO_API_CANDIDATOS = [
   'http://localhost:8000',
   '$URL'
 ];
+window.TUBARAO_API = '$URL';
 EOF
   cd "$REPO" || exit 1
   git add docs/config.js >/dev/null 2>&1
