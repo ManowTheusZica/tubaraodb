@@ -22,6 +22,27 @@
 <meta name="twitter:image" content="https://github.com/ManowTheusZica/tubaraodb/raw/main/docs/hero.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 34'%3E%3Crect x='1' y='1' width='32' height='32' rx='9' fill='%23c9f24d'/%3E%3Cpath d='M9 12h16M9 12v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V12M13 17h8M13 21h5' stroke='%2304120b' stroke-width='2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
+  :focus-visible{outline:2px solid var(--verde);outline-offset:3px;border-radius:2px}
+  .pular{position:absolute;left:-9999px;top:0;background:var(--verde);color:#0b0b0a;padding:8px 14px;
+    font-family:var(--mono);font-size:11px;letter-spacing:.1em;z-index:999}
+  .pular:focus{left:8px;top:8px}
+  pre{position:relative;overflow-x:auto}
+  .copiar-pre{position:absolute;top:6px;right:6px;font-family:var(--mono);font-size:9px;letter-spacing:.1em;
+    text-transform:uppercase;color:var(--medio);background:#1a1a17;border:1px solid var(--linha2);
+    border-radius:2px;padding:4px 8px;cursor:pointer;opacity:0;transition:opacity .15s}
+  pre:hover .copiar-pre,.copiar-pre:focus{opacity:1}
+  .copiar-pre:hover{color:var(--verde);border-color:rgba(201,242,77,.4)}
+  .aviso-offline{position:fixed;left:0;right:0;top:0;z-index:900;display:none;align-items:center;gap:10px;
+    justify-content:center;flex-wrap:wrap;background:#2a1d05;border-bottom:1px solid #6b4a12;
+    color:#f5d79a;font-family:var(--mono);font-size:10.6px;letter-spacing:.04em;padding:9px 14px;text-align:center}
+  .aviso-offline a{color:var(--verde);text-decoration:underline}
+  body.sem-motor .aviso-offline{display:flex}
+  body.sem-motor{--altura-aviso:38px}
+  @media (prefers-reduced-motion: reduce){
+    *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;
+      transition-duration:.001ms!important;scroll-behavior:auto!important}
+    .aurora,.brilho{display:none!important}
+  }
   :root{
     --bg:#060a0f; --card:#0d1520; --card2:#101a26; --card3:#0a121b;
     --linha:#1a2634; --linha2:#243547;
@@ -389,6 +410,21 @@
   /* ============================================================ TEMA EDITORIAL
      Reestilização: preto quente, serifa de revista, verde-limão como único acento.
      Regras novas vêm depois das antigas, então vencem por ordem de cascata. */
+  :focus-visible{outline:2px solid var(--verde);outline-offset:3px;border-radius:2px}
+  .pular{position:absolute;left:-9999px;top:0;background:var(--verde);color:#0b0b0a;padding:8px 14px;
+    font-family:var(--mono);font-size:11px;letter-spacing:.1em;z-index:999}
+  .pular:focus{left:8px;top:8px}
+  .aviso-offline{position:fixed;left:0;right:0;top:0;z-index:900;display:none;align-items:center;gap:10px;
+    justify-content:center;flex-wrap:wrap;background:#2a1d05;border-bottom:1px solid #6b4a12;
+    color:#f5d79a;font-family:var(--mono);font-size:10.6px;letter-spacing:.04em;padding:9px 14px;text-align:center}
+  .aviso-offline a{color:var(--verde);text-decoration:underline}
+  body.sem-motor .aviso-offline{display:flex}
+  body.sem-motor{--altura-aviso:38px}
+  @media (prefers-reduced-motion: reduce){
+    *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;
+      transition-duration:.001ms!important;scroll-behavior:auto!important}
+    .aurora,.brilho{display:none!important}
+  }
   :root{
     --bg:#0b0b0a; --card:#121211; --card2:#161614; --card3:#0e0e0d;
     --linha:#26251f; --linha2:#3b382e;
@@ -763,6 +799,8 @@
 </head>
 <body>
 <a class="pular" href="#console">Pular para o console</a>
+<div class="aviso-offline" role="status">O site está aberto, mas o motor não respondeu — o console precisa do servidor. <a href="#rodar">Veja como rodar em 30 segundos</a>.</div>
+<a class="pular" href="#console">Pular para o console</a>
 <div id="progresso"></div>
 
 <header>
@@ -787,6 +825,7 @@
       <a href="#commit">Durabilidade</a>
       <a href="#numeros">Números</a>
       <a href="#limites">Recursos</a>
+      <a href="#rodar">Rodar</a>
     </nav>
 
     <div class="acoes-topo">
@@ -1212,6 +1251,13 @@ ORDER BY total DESC;</textarea>
           <code>EXPLAIN ANALYZE</code> (executa o plano e devolve o tempo real) e escolhe entre índice e varredura
           por estimativa de custo, não por chute.
         </p>
+        <div class="grade-limites" style="margin-top:16px">
+          <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Hash join.</b> Igualdade entre colunas vira tabela hash: 1.000 × 1.000 caiu de 1.956 ms para 20 ms.</div></div>
+          <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Planejador por custo.</b> <code>ANALYZE</code> guarda min, max e distintos; faixa larga vira varredura em vez de índice.</div></div>
+          <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b><code>EXPLAIN ANALYZE</code>.</b> Executa o plano e devolve o tempo real em milissegundos, não só a estimativa.</div></div>
+          <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Checkpoint em lote.</b> O commit faz fsync só no WAL; o arquivo principal é sincronizado a cada 256 commits.</div></div>
+          <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Cache LRU de páginas.</b> 2.048 páginas (8 MB); cheio, sai a usada há mais tempo em vez de parar de cachear.</div></div>
+        </div>
       </div>
 
       <div class="bloco" style="margin-top:22px">
@@ -1315,11 +1361,6 @@ ORDER BY total DESC;</textarea>
         <div class="grade-limites revelar" style="margin-top:2px">
           <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b><code>DROP COLUMN</code> apaga os bytes na hora.</b> A tabela é regravada sem a coluna, as páginas velhas voltam pra free list e o arquivo é compactado — não fica esperando <code>VACUUM</code>.</div></div>
           <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Snapshot comprimido.</b> As páginas congeladas vão pra RAM em zlib: 300&nbsp;KB de arquivo viram 47&nbsp;KB de retrato.</div></div>
-          <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Hash join.</b> Igualdade entre colunas vira tabela hash: 1.000 × 1.000 caiu de 1.956 ms para 20 ms.</div></div>
-          <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Planejador por custo.</b> <code>ANALYZE</code> guarda min, max e distintos; faixa larga vira varredura em vez de índice.</div></div>
-          <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b><code>EXPLAIN ANALYZE</code>.</b> Executa o plano e devolve o tempo real em milissegundos, não só a estimativa.</div></div>
-          <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Checkpoint em lote.</b> O commit faz fsync só no WAL; o arquivo principal é sincronizado a cada 256 commits.</div></div>
-          <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Cache LRU de páginas.</b> 2.048 páginas (8 MB); cheio, sai a usada há mais tempo em vez de parar de cachear.</div></div>
           <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Decode mais enxuto.</b> <code>struct.Struct</code> pré-compilado e laço sem função por valor: 2.000 linhas em ≈ 12&nbsp;ms.</div></div>
         </div>
       </div>
@@ -1331,17 +1372,53 @@ ORDER BY total DESC;</textarea>
 </div></div>
           <div class="limite-card"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 8v5M12 17h.01" stroke-linecap="round"/><circle cx="12" cy="12" r="9"/></svg><div>Varredura de 2.000 linhas ≈ 12&nbsp;ms: decode em Python, não o desenho do banco.</div></div>
           <div class="limite-card"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 8v5M12 17h.01" stroke-linecap="round"/><circle cx="12" cy="12" r="9"/></svg><div>Snapshot desiste se o banco mudar 8 vezes durante a cópia (proteção contra retrato rasgado).</div></div>
-          <div class="limite-card"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 8v5M12 17h.01" stroke-linecap="round"/><circle cx="12" cy="12" r="9"/></svg><div><code>EXPLAIN</code> conta linhas em vez de usar estatística; índice de trigrama poda no máximo 4 gramas.</div></div>
+          <div class="limite-card"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 8v5M12 17h.01" stroke-linecap="round"/><circle cx="12" cy="12" r="9"/></svg><div>Sem índice composto e sem index-only scan: o planejador escolhe entre um índice simples e a varredura — nada de ler a resposta só do índice.</div></div>
         </div>
       </div>
     </section>
   </div>
 
+
+    <section id="rodar">
+      <div class="cabecalho"><span class="num">22</span></div>
+      <h2>Rodar em 30 segundos</h2>
+      <p class="descr">
+        Sem <code>pip install</code>, sem Docker, sem conta. Só Python 3.10 ou mais novo — a stdlib faz o resto.
+      </p>
+
+      <div class="duas">
+        <div class="bloco">
+          <h3>Subir o motor</h3>
+          <pre><code>git clone https://github.com/ManowTheusZica/tubaraodb
+cd tubaraodb
+python -m tubaraodb.server demo.db --porta 8000
+# abra http://localhost:8000</code></pre>
+          <p class="descr" style="font-size:12.4px;margin:10px 0 0">
+            O mesmo processo serve esta página e responde o console em <code>POST /sql</code>.
+          </p>
+        </div>
+
+        <div class="bloco">
+          <h3>Conferir que está de pé</h3>
+          <pre><code>python -m pytest -q          # 201 testes
+python bench/bench.py 2000   # o comparativo com o sqlite3
+python bench/bench_join.py   # hash join contra nested loop</code></pre>
+          <p class="descr" style="font-size:12.4px;margin:10px 0 0">
+            Nenhum teste depende de rede. O benchmark roda os dois motores na mesma máquina.
+          </p>
+        </div>
+      </div>
+
+      <div class="nota" style="margin-top:16px">
+        Quer só brincar de SQL sem instalar nada? O console acima já está ligado neste servidor.
+        Se você abriu esta página por um link estático (GitHub Pages), o console avisa quando o motor não está por perto.
+      </div>
+    </section>
   </main>
 
 <footer>
   <div class="limite rodape-final">
-    <div>TubarãoDB 0.1.0 · motor, parser e WAL próprios · MIT</div>
+    <div>TubarãoDB 0.9.0 · motor, parser e WAL próprios · MIT</div>
     <div class="links">
       <a href="https://github.com/ManowTheusZica/tubaraodb" target="_blank" rel="noopener">GitHub</a>
       <a href="#console">Console</a>
@@ -1713,6 +1790,16 @@ ORDER BY total DESC;</textarea>
     $('comandos').textContent = dados.comandos || 1;
   }
 
+  var API = (typeof window.TUBARAO_API === 'string') ? window.TUBARAO_API : '';
+
+  function conferirMotor(){
+    fetch(API + '/', {method: 'GET', cache: 'no-store'}).then(function(r){
+      document.body.classList.toggle('sem-motor', !r.ok);
+    }).catch(function(){
+      document.body.classList.add('sem-motor');
+    });
+  }
+
   function executar(){
     var sql = editor.value.trim();
     if (!sql){ toast('escreva algum SQL primeiro', true); return; }
@@ -1720,7 +1807,7 @@ ORDER BY total DESC;</textarea>
     botao.disabled = true;
     botao.innerHTML = '<span class="giro"></span>Executando';
 
-    fetch('/sql', {
+    fetch(((typeof window.TUBARAO_API === 'string') ? window.TUBARAO_API : '') + '/sql', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({sql: sql})
@@ -2076,6 +2163,47 @@ ORDER BY total DESC;</textarea>
   atualizarMetricas();
   setInterval(function(){ atualizarMetricas(); carregarSchema(); }, 20000);
 })();
+
+  // botoes de copiar nos blocos de codigo
+  Array.prototype.forEach.call(document.querySelectorAll('pre'), function(pre){
+    if (pre.querySelector('.copiar-pre')) return;
+    var botaoCopiar = document.createElement('button');
+    botaoCopiar.className = 'copiar-pre';
+    botaoCopiar.type = 'button';
+    botaoCopiar.textContent = 'copiar';
+    botaoCopiar.addEventListener('click', function(){
+      var texto = pre.innerText.replace(/\s*$/, '');
+      var marcar = function(){
+        botaoCopiar.textContent = 'copiado';
+        setTimeout(function(){ botaoCopiar.textContent = 'copiar'; }, 1400);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText){
+        navigator.clipboard.writeText(texto).then(marcar).catch(function(){});
+      } else {
+        var area = document.createElement('textarea');
+        area.value = texto;
+        document.body.appendChild(area);
+        area.select();
+        try { document.execCommand('copy'); marcar(); } catch (e) {}
+        document.body.removeChild(area);
+      }
+    });
+    pre.appendChild(botaoCopiar);
+  });
+
+  window.addEventListener('error', function(e){ window.__ultimoErro = e.message; });
+
+  (function conferirMotor(){
+    var base = (typeof window.TUBARAO_API === 'string') ? window.TUBARAO_API : '';
+    fetch(base + '/sql', {method: 'POST', cache: 'no-store',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({sql: 'SELECT 1 AS ok'})
+    }).then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(corpo){
+        document.body.classList.toggle('sem-motor', !(corpo && corpo.columns && corpo.columns.length));
+      })
+      .catch(function(){ document.body.classList.add('sem-motor'); });
+  })();
 </script>
 </body>
 </html>

@@ -1,0 +1,1 @@
+window.TUBARAO_API = '';

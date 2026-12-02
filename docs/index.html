@@ -1,0 +1,2210 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TubarãoDB — banco relacional escrito do zero</title>
+<meta name="description" content="Banco de dados relacional escrito do zero em Python: páginas com checksum, WAL com recuperação após queda, B+tree em disco e parser SQL próprio.">
+<meta name="theme-color" content="#070b10">
+<meta name="author" content="Matheus Mendes">
+<meta name="robots" content="index, follow">
+<link rel="canonical" href="https://github.com/ManowTheusZica/tubaraodb">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="pt_BR">
+<meta property="og:site_name" content="TubarãoDB">
+<meta property="og:title" content="TubarãoDB — banco relacional escrito do zero">
+<meta property="og:description" content="Páginas de 4 KB com checksum, WAL com recuperação após queda, B+tree em disco, parser SQL próprio e console no navegador. Zero dependências.">
+<meta property="og:url" content="https://github.com/ManowTheusZica/tubaraodb">
+<meta property="og:image" content="https://github.com/ManowTheusZica/tubaraodb/raw/main/docs/hero.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="TubarãoDB — banco relacional escrito do zero">
+<meta name="twitter:description" content="Motor SQL do zero em Python: WAL, B+tree, transações, janelas, trigram. Console ao vivo no navegador.">
+<meta name="twitter:image" content="https://github.com/ManowTheusZica/tubaraodb/raw/main/docs/hero.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 34'%3E%3Crect x='1' y='1' width='32' height='32' rx='9' fill='%23c9f24d'/%3E%3Cpath d='M9 12h16M9 12v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V12M13 17h8M13 21h5' stroke='%2304120b' stroke-width='2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+  :focus-visible{outline:2px solid var(--verde);outline-offset:3px;border-radius:2px}
+  .pular{position:absolute;left:-9999px;top:0;background:var(--verde);color:#0b0b0a;padding:8px 14px;
+    font-family:var(--mono);font-size:11px;letter-spacing:.1em;z-index:999}
+  .pular:focus{left:8px;top:8px}
+  pre{position:relative;overflow-x:auto}
+  .copiar-pre{position:absolute;top:6px;right:6px;font-family:var(--mono);font-size:9px;letter-spacing:.1em;
+    text-transform:uppercase;color:var(--medio);background:#1a1a17;border:1px solid var(--linha2);
+    border-radius:2px;padding:4px 8px;cursor:pointer;opacity:0;transition:opacity .15s}
+  pre:hover .copiar-pre,.copiar-pre:focus{opacity:1}
+  .copiar-pre:hover{color:var(--verde);border-color:rgba(201,242,77,.4)}
+  .aviso-offline{position:fixed;left:0;right:0;top:0;z-index:900;display:none;align-items:center;gap:10px;
+    justify-content:center;flex-wrap:wrap;background:#2a1d05;border-bottom:1px solid #6b4a12;
+    color:#f5d79a;font-family:var(--mono);font-size:10.6px;letter-spacing:.04em;padding:9px 14px;text-align:center}
+  .aviso-offline a{color:var(--verde);text-decoration:underline}
+  body.sem-motor .aviso-offline{display:flex}
+  body.sem-motor{--altura-aviso:38px}
+  @media (prefers-reduced-motion: reduce){
+    *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;
+      transition-duration:.001ms!important;scroll-behavior:auto!important}
+    .aurora,.brilho{display:none!important}
+  }
+  :root{
+    --bg:#060a0f; --card:#0d1520; --card2:#101a26; --card3:#0a121b;
+    --linha:#1a2634; --linha2:#243547;
+    --texto:#e9f1f8; --medio:#a4b5c7; --fraco:#6d8199;
+    --verde:#34d399; --verde2:#0f9d6a; --agua:#38bdf8; --roxo:#a78bfa;
+    --erro:#f87171; --aviso:#fbbf24; --rosa:#f472b6;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+    --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;
+    --sombra:0 30px 70px -30px rgba(0,0,0,.95);
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth;scroll-padding-top:84px}
+  body{margin:0;background:var(--bg);color:var(--texto);font-family:var(--sans);
+    line-height:1.55;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;overflow-x:hidden}
+  body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+    background:
+      radial-gradient(1000px 560px at 82% -10%, rgba(56,189,248,.14), transparent 62%),
+      radial-gradient(760px 520px at 8% 2%, rgba(52,211,153,.10), transparent 64%),
+      linear-gradient(rgba(255,255,255,.02) 1px, transparent 1px) 0 0/64px 64px,
+      linear-gradient(90deg, rgba(255,255,255,.02) 1px, transparent 1px) 0 0/64px 64px;
+    mask-image:linear-gradient(#000 0%,#000 50%,transparent 100%)}
+  a{color:inherit;text-decoration:none}
+  button{font:inherit}
+  :focus-visible{outline:2px solid var(--agua);outline-offset:2px;border-radius:6px}
+  .limite{max-width:1220px;margin:0 auto;padding:0 24px;position:relative;z-index:1}
+  .pular{position:absolute;left:-9999px;top:0;background:var(--verde);color:#04120b;padding:10px 16px;
+    border-radius:0 0 10px 0;z-index:100;font-weight:700}
+  .pular:focus{left:0}
+  #progresso{position:fixed;top:0;left:0;height:2px;width:0;z-index:60;
+    background:linear-gradient(90deg,var(--agua),var(--verde));transition:width .1s linear}
+
+  /* --------------------------------------------------------------- header */
+  header{position:sticky;top:0;z-index:40;backdrop-filter:blur(16px) saturate(140%);
+    background:rgba(6,10,15,.76);border-bottom:1px solid var(--linha)}
+  .barra-topo{display:flex;align-items:center;gap:16px;height:64px}
+  .marca{display:flex;align-items:center;gap:11px}
+  .marca svg{display:block;filter:drop-shadow(0 8px 18px rgba(52,211,153,.35))}
+  .marca strong{font-size:15.5px;letter-spacing:.1px;display:block;line-height:1.15}
+  .marca small{display:block;color:var(--fraco);font-size:10.8px;letter-spacing:.45px}
+  nav{display:flex;gap:2px;margin-left:auto}
+  nav a{position:relative;font-size:12.8px;color:var(--medio);padding:8px 11px;border-radius:8px;transition:.16s}
+  nav a:hover{color:var(--texto);background:#101a25}
+  nav a.ativo{color:var(--verde)}
+  nav a.ativo::after{content:"";position:absolute;left:11px;right:11px;bottom:2px;height:2px;border-radius:2px;
+    background:linear-gradient(90deg,var(--agua),var(--verde))}
+  .acoes-topo{display:flex;align-items:center;gap:8px;margin-left:6px}
+  .status{display:flex;align-items:center;gap:7px;font-family:var(--mono);font-size:11.2px;color:var(--medio);
+    border:1px solid var(--linha);background:#0a121b;border-radius:999px;padding:6px 11px;white-space:nowrap}
+  .ponto{width:7px;height:7px;border-radius:50%;background:var(--verde);
+    box-shadow:0 0 0 3px rgba(52,211,153,.12),0 0 12px var(--verde)}
+  .ponto.off{background:var(--erro);box-shadow:0 0 10px var(--erro)}
+  .icone-btn{display:grid;place-items:center;width:34px;height:34px;border-radius:9px;border:1px solid var(--linha);
+    background:#0a121b;color:var(--medio);transition:.16s}
+  .icone-btn:hover{color:var(--texto);border-color:var(--linha2);background:#101a25}
+  #menu-btn{display:none}
+  @media (max-width:900px){
+    nav{display:none;position:absolute;left:0;right:0;top:64px;flex-direction:column;gap:4px;padding:10px 16px 16px;
+      background:rgba(6,10,15,.98);border-bottom:1px solid var(--linha)}
+    nav.aberto{display:flex}
+    #menu-btn{display:grid}
+    .status{display:none}
+  }
+
+  /* ----------------------------------------------------------------- hero */
+  .hero{padding:74px 0 26px;display:grid;grid-template-columns:1.05fr .95fr;gap:44px;align-items:center}
+  @media (max-width:1020px){.hero{grid-template-columns:1fr;gap:34px;padding-top:54px}}
+  .selo-topo{display:inline-flex;align-items:center;gap:8px;font-family:var(--mono);font-size:11px;
+    color:var(--verde);background:rgba(52,211,153,.07);border:1px solid rgba(52,211,153,.22);
+    border-radius:999px;padding:6px 12px;letter-spacing:.5px}
+  .selo-topo i{width:6px;height:6px;border-radius:50%;background:var(--verde);box-shadow:0 0 8px var(--verde)}
+  h1{font-size:clamp(2.15rem,4.6vw,3.75rem);line-height:1.02;letter-spacing:-.038em;margin:18px 0 0;font-weight:800}
+  h1 .grad{background:linear-gradient(102deg,#7dd3fc 0%,#34d399 52%,#bbf7d0 100%);
+    -webkit-background-clip:text;background-clip:text;color:transparent}
+  .hero p.sub{color:var(--medio);font-size:16px;margin:20px 0 0;max-width:560px}
+  .hero p.sub b{color:var(--texto);font-weight:600}
+  .cta{display:flex;gap:10px;flex-wrap:wrap;margin-top:26px}
+  .botao{display:inline-flex;align-items:center;gap:8px;font-size:13.4px;font-weight:600;border-radius:10px;
+    padding:11px 18px;border:1px solid var(--linha2);color:var(--texto);background:#0f1824;transition:.18s}
+  .botao:hover{transform:translateY(-1px);border-color:#33506b;background:#132030}
+  .botao.forte{background:linear-gradient(135deg,var(--verde2),var(--verde));border-color:transparent;color:#04120b;
+    box-shadow:0 16px 36px -18px rgba(52,211,153,.9)}
+  .botao.forte:hover{filter:brightness(1.06)}
+  .botao svg{flex:none}
+
+  .terminal{background:linear-gradient(180deg,#0c141d,#080f16);border:1px solid var(--linha);
+    border-radius:14px;box-shadow:var(--sombra);overflow:hidden;font-family:var(--mono);font-size:12.2px}
+  .terminal-topo{display:flex;align-items:center;gap:7px;padding:10px 13px;border-bottom:1px solid var(--linha);
+    background:rgba(255,255,255,.015)}
+  .bolinha{width:10px;height:10px;border-radius:50%;background:#2a3948}
+  .bolinha.v{background:#f87171}.bolinha.a{background:#fbbf24}.bolinha.g{background:#34d399}
+  .terminal-topo span.titulo{margin-left:8px;color:var(--fraco);font-size:11px}
+  .terminal-corpo{padding:14px 16px 16px;line-height:1.85;color:#c3d3e3;min-height:232px}
+  .terminal-corpo .linha{white-space:pre-wrap;word-break:break-word}
+  .terminal-corpo .prompt{color:var(--verde)}
+  .terminal-corpo .cmd{color:#e9f1f8}
+  .terminal-corpo .ok{color:var(--verde)}
+  .terminal-corpo .dim{color:#5f7488}
+  .cursor{display:inline-block;width:7px;height:14px;background:var(--verde);vertical-align:-2px;
+    animation:piscar 1.05s steps(1,end) infinite}
+  @keyframes piscar{50%{opacity:0}}
+  .terminal-pe{display:flex;gap:14px;flex-wrap:wrap;padding:10px 14px;border-top:1px solid var(--linha);
+    background:rgba(255,255,255,.012);font-size:11px;color:var(--fraco)}
+  .terminal-pe b{color:var(--verde);font-weight:600}
+
+  .metricas{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:42px}
+  @media (max-width:1120px){.metricas{grid-template-columns:repeat(2,1fr)}}
+  .metrica{background:linear-gradient(180deg,rgba(255,255,255,.03),transparent),var(--card);
+    border:1px solid var(--linha);border-radius:13px;padding:14px 15px;transition:.2s}
+  .metrica:hover{border-color:var(--linha2);transform:translateY(-2px)}
+  .metrica .valor{font-family:var(--mono);font-size:22px;font-weight:700;letter-spacing:-.6px;line-height:1.2}
+  .metrica .valor span{font-size:12px;color:var(--fraco);font-weight:500;margin-left:2px}
+  .metrica .rotulo{font-size:11px;color:var(--fraco);margin-top:3px}
+  .metrica.verde .valor{color:var(--verde)} .metrica.agua .valor{color:var(--agua)}
+  .metrica.roxo .valor{color:var(--roxo)} .metrica.rosa .valor{color:var(--rosa)}
+
+  /* --------------------------------------------------------------- seções */
+  section{padding:64px 0;position:relative;z-index:1;border-top:1px solid rgba(26,38,52,.6)}
+  .cabecalho{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+  .cabecalho .num{font-family:var(--mono);font-size:11px;color:var(--verde);letter-spacing:.16em;
+    border:1px solid rgba(52,211,153,.25);border-radius:6px;padding:4px 8px;background:rgba(52,211,153,.06)}
+  h2{font-size:clamp(1.4rem,2.7vw,1.95rem);letter-spacing:-.025em;margin:0;font-weight:750}
+  .descr{color:var(--medio);max-width:730px;margin:12px 0 32px;font-size:14.6px}
+  .descr code{font-family:var(--mono);font-size:12.6px;color:#bfe9ff;background:rgba(56,189,248,.08);
+    border:1px solid rgba(56,189,248,.16);border-radius:5px;padding:1px 5px}
+
+  /* console */
+  .console-grade{display:grid;grid-template-columns:212px minmax(0,1.15fr) minmax(0,1fr);gap:12px;align-items:start}
+  @media (max-width:1180px){.console-grade{grid-template-columns:190px minmax(0,1fr)}.painel-res{grid-column:1/-1}}
+  @media (max-width:820px){.console-grade{grid-template-columns:1fr}.painel-schema{order:2}}
+  .painel{background:linear-gradient(180deg,rgba(255,255,255,.025),transparent 55%),var(--card2);
+    border:1px solid var(--linha);border-radius:14px;overflow:hidden;box-shadow:var(--sombra);
+    display:flex;flex-direction:column;min-width:0}
+  .painel-topo{display:flex;align-items:center;gap:8px;padding:11px 13px;border-bottom:1px solid var(--linha);
+    background:rgba(255,255,255,.012)}
+  .painel-topo h3{font-size:10.8px;margin:0;color:var(--fraco);font-weight:600;letter-spacing:1px;
+    text-transform:uppercase;white-space:nowrap}
+  .painel-acoes{margin-left:auto;display:flex;gap:6px;align-items:center}
+  button{font-size:12px;cursor:pointer;border-radius:8px;border:1px solid var(--linha2);
+    background:#121c27;color:var(--texto);padding:6px 11px;transition:.15s;white-space:nowrap}
+  button:hover{border-color:#365269;background:#16222f}
+  button.principal{background:linear-gradient(135deg,var(--verde2),var(--verde));border-color:transparent;
+    color:#04120b;font-weight:700}
+  button.principal:hover{filter:brightness(1.07)}
+  button.ghost{background:transparent}
+  button:disabled{opacity:.55;cursor:not-allowed}
+
+  /* schema */
+  .schema-lista{padding:8px;overflow:auto;max-height:430px}
+  .schema-vazio{padding:14px;color:var(--fraco);font-size:12px;text-align:center;line-height:1.6}
+  .tabela-item{border:1px solid transparent;border-radius:9px;padding:7px 8px;margin-bottom:3px}
+  .tabela-item:hover{background:#0b1520;border-color:var(--linha)}
+  .tabela-item .nome{display:flex;align-items:center;gap:7px;font-family:var(--mono);font-size:12.2px;
+    color:var(--texto);cursor:pointer}
+  .tabela-item .nome svg{color:var(--agua);flex:none}
+  .tabela-item .qtd{margin-left:auto;font-size:10.4px;color:var(--fraco)}
+  .tabela-item ul{list-style:none;margin:6px 0 0;padding:0 0 0 19px}
+  .tabela-item li{display:flex;gap:6px;font-family:var(--mono);font-size:11px;color:var(--fraco);padding:1px 0}
+  .tabela-item li b{color:var(--medio);font-weight:500}
+  .tabela-item li i{font-style:normal;color:#4c6178;font-size:10px;margin-left:auto}
+
+  /* editor */
+  .editor-area{position:relative;display:flex;background:var(--card3);min-height:300px;max-height:440px;overflow:hidden}
+  .gutter{flex:none;width:40px;padding:14px 6px 14px 0;text-align:right;font-family:var(--mono);font-size:12.4px;
+    line-height:1.62;color:#3f5468;background:#081019;border-right:1px solid var(--linha);overflow:hidden;
+    user-select:none;white-space:pre}
+  .codigo-wrap{position:relative;flex:1;min-width:0;overflow:hidden}
+  .realce,.editor{position:absolute;inset:0;margin:0;padding:14px 16px;font-family:var(--mono);font-size:12.8px;
+    line-height:1.62;letter-spacing:0;white-space:pre;overflow:auto;tab-size:2;border:0}
+  .realce{color:#c6d6e6;pointer-events:none;z-index:0}
+  .realce .k{color:#67e8f9} .realce .s{color:#fcd34d} .realce .n{color:#c4b5fd}
+  .realce .c{color:#4f6579;font-style:italic}
+  .editor{color:transparent;background:transparent;caret-color:var(--verde);resize:none;z-index:1;outline:none}
+  .editor::selection{background:rgba(56,189,248,.28);color:transparent}
+  @media (max-width:700px){
+    .limite{padding:0 16px}
+    .hero{padding:44px 0 18px}
+    section{padding:46px 0}
+    .gutter{display:none}
+    .realce,.editor{white-space:pre-wrap;word-break:break-word;font-size:11.9px;padding:12px 13px}
+    .realce{overflow:hidden}
+    .editor{overflow-x:hidden}
+    .editor::-webkit-scrollbar,.realce::-webkit-scrollbar{width:0;height:0}
+    .editor{scrollbar-width:none}
+    .rodape-editor{gap:5px;padding:9px 10px}
+    .painel-acoes button{font-size:11px;padding:5px 9px}
+  }
+  .rodape-editor{display:flex;gap:6px;flex-wrap:wrap;padding:10px 12px;border-top:1px solid var(--linha);
+    background:rgba(255,255,255,.01)}
+  .atalhos{font-family:var(--mono);font-size:10.4px;color:var(--fraco);margin-left:auto;align-self:center;
+    opacity:.85;white-space:nowrap}
+  @media (max-width:760px){ .atalhos{display:none} }
+  .chip{font-family:var(--mono);font-size:11px;color:var(--agua);background:rgba(56,189,248,.06);
+    border:1px solid rgba(56,189,248,.2);border-radius:999px;padding:4px 9px;cursor:pointer;transition:.14s}
+  .chip:hover{background:rgba(56,189,248,.14);border-color:rgba(56,189,248,.42)}
+  .chip.forte{color:var(--verde);border-color:rgba(52,211,153,.3);background:rgba(52,211,153,.07)}
+
+  /* resultado */
+  .abas{display:flex;gap:2px;padding:0 8px;border-bottom:1px solid var(--linha);background:rgba(255,255,255,.012)}
+  .aba{background:none;border:0;border-bottom:2px solid transparent;border-radius:0;color:var(--fraco);
+    font-size:11.6px;padding:9px 10px;cursor:pointer}
+  .aba:hover{color:var(--texto);background:none;border-color:transparent;border-bottom-color:var(--linha2)}
+  .aba.ativa{color:var(--verde);border-bottom-color:var(--verde)}
+  .saida{min-height:270px;max-height:430px;overflow:auto;position:relative}
+  .vazio{padding:38px 22px;color:var(--fraco);font-size:12.6px;text-align:center;line-height:1.8}
+  .vazio svg{display:block;margin:0 auto 12px;color:#2b3d4f}
+  .vazio .ok{color:var(--verde);font-weight:600}
+  kbd{font-family:var(--mono);font-size:11px;background:#16222f;border:1px solid var(--linha2);
+    border-bottom-width:2px;border-radius:5px;padding:1px 5px;color:var(--texto)}
+  table{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:12.1px}
+  thead th{position:sticky;top:0;text-align:left;background:#101a25;color:var(--fraco);font-weight:600;
+    padding:8px 12px;border-bottom:1px solid var(--linha);white-space:nowrap;z-index:1}
+  td{padding:7px 12px;border-bottom:1px solid rgba(26,38,52,.65);white-space:nowrap}
+  tbody tr:nth-child(even) td{background:rgba(255,255,255,.012)}
+  tbody tr:hover td{background:rgba(56,189,248,.05)}
+  td.nulo{color:#54687d;font-style:italic}
+  td.num{color:#bfe9ff}
+  pre.json{margin:0;padding:14px;font-family:var(--mono);font-size:12px;line-height:1.6;color:#bfe9ff;
+    white-space:pre-wrap;word-break:break-word}
+  .faixa{display:flex;gap:13px;flex-wrap:wrap;padding:9px 13px;border-top:1px solid var(--linha);
+    font-family:var(--mono);font-size:11.2px;color:var(--fraco);background:rgba(255,255,255,.01)}
+  .faixa b{color:var(--verde);font-weight:600}
+  .erro{margin:12px;padding:12px 14px;border-radius:10px;background:rgba(248,113,113,.06);
+    border:1px solid rgba(248,113,113,.3);color:#fecaca;font-family:var(--mono);font-size:11.8px;
+    white-space:pre-wrap;line-height:1.65}
+  .pipoca{animation:pipoca .4s ease}
+  @keyframes pipoca{from{opacity:.2;transform:translateY(4px)}to{opacity:1;transform:none}}
+  .giro{width:11px;height:11px;border:2px solid rgba(4,18,11,.3);border-top-color:#04120b;border-radius:50%;
+    display:inline-block;animation:girar .7s linear infinite;margin-right:5px;vertical-align:-1px}
+  @keyframes girar{to{transform:rotate(360deg)}}
+
+  /* arquitetura */
+  .fluxo{display:grid;grid-template-columns:repeat(3,1fr);gap:11px}
+  @media (max-width:960px){.fluxo{grid-template-columns:repeat(2,1fr)}}
+  @media (max-width:560px){.fluxo{grid-template-columns:1fr}}
+  .etapa{background:var(--card);border:1px solid var(--linha);border-radius:13px;padding:17px 15px;transition:.2s;
+    position:relative;overflow:hidden}
+  .etapa::before{content:"";position:absolute;inset:0 auto 0 0;width:2px;background:var(--agua);opacity:.7}
+  .etapa:nth-child(2)::before{background:var(--verde)}
+  .etapa:nth-child(3)::before{background:var(--roxo)}
+  .etapa:nth-child(4)::before{background:var(--rosa)}
+  .etapa:nth-child(5)::before{background:#60a5fa}
+  .etapa:nth-child(6)::before{background:var(--aviso)}
+  .etapa:hover{transform:translateY(-2px);border-color:var(--linha2);box-shadow:0 22px 44px -28px #000}
+  .etapa .indice{font-family:var(--mono);font-size:10.4px;color:var(--fraco);letter-spacing:.1em}
+  .etapa h3{font-size:14px;margin:7px 0 6px;display:flex;align-items:center;gap:8px}
+  .etapa h3 svg{flex:none;color:var(--agua)}
+  .etapa:nth-child(2) h3 svg{color:var(--verde)} .etapa:nth-child(3) h3 svg{color:var(--roxo)}
+  .etapa:nth-child(4) h3 svg{color:var(--rosa)}
+  .etapa:nth-child(5) h3 svg{color:#60a5fa}
+  .etapa:nth-child(6) h3 svg{color:var(--aviso)}
+  .etapa p{margin:0;font-size:12.7px;color:var(--medio)}
+  .etapa code{font-family:var(--mono);font-size:11.2px;color:#bfe9ff;background:rgba(56,189,248,.09);
+    border:1px solid rgba(56,189,248,.16);border-radius:4px;padding:0 4px}
+
+  .duas{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
+  @media (max-width:920px){.duas{grid-template-columns:1fr}}
+  .bloco{background:var(--card);border:1px solid var(--linha);border-radius:13px;padding:18px;min-width:0}
+  .bloco h3{font-size:11px;margin:0 0 13px;color:var(--fraco);font-weight:600;letter-spacing:1px;text-transform:uppercase}
+  pre.codigo{margin:0;font-family:var(--mono);font-size:11.9px;line-height:1.8;color:#cbd8e6;
+    background:#080f16;border:1px solid var(--linha);border-radius:10px;padding:14px 16px;overflow:auto}
+  pre.codigo .kw{color:#67e8f9} pre.codigo .fn{color:#86efac} pre.codigo .cm{color:#4f6579}
+  pre.codigo .st{color:#fcd34d} pre.codigo .dim{color:#5c7186}
+  .nota{margin-top:12px;padding:11px 13px;border-radius:9px;font-size:12.2px;color:#cfe9dd;line-height:1.65;
+    background:rgba(52,211,153,.05);border:1px solid rgba(52,211,153,.18)}
+  .nota code{font-family:var(--mono);color:var(--verde)}
+  .nota.aviso{color:#fde8c8;background:rgba(251,191,36,.05);border-color:rgba(251,191,36,.2)}
+  .nota.aviso code{color:var(--aviso)}
+
+  /* commit */
+  .linha-tempo{position:relative;margin:0;padding:0 0 0 34px;list-style:none}
+  .linha-tempo::before{content:"";position:absolute;left:11px;top:6px;bottom:6px;width:1px;
+    background:linear-gradient(180deg,var(--verde),rgba(52,211,153,.12))}
+  .linha-tempo li{position:relative;padding:0 0 18px}
+  .linha-tempo li:last-child{padding-bottom:0}
+  .linha-tempo li::before{content:"";position:absolute;left:-27px;top:5px;width:9px;height:9px;border-radius:50%;
+    background:var(--bg);border:2px solid var(--verde);box-shadow:0 0 0 3px rgba(52,211,153,.08)}
+  .linha-tempo h4{margin:0 0 3px;font-size:13px;font-weight:650}
+  .linha-tempo p{margin:0;font-size:12.6px;color:var(--medio)}
+  .linha-tempo code{font-family:var(--mono);font-size:11.4px;color:#bfe9ff}
+  .selos-check{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px}
+  @media (max-width:520px){.selos-check{grid-template-columns:1fr}}
+  .selo-check{display:flex;gap:8px;align-items:flex-start;background:#0a121b;border:1px solid var(--linha);
+    border-radius:9px;padding:10px 11px;font-size:12px;color:var(--medio)}
+  .selo-check svg{flex:none;color:var(--verde);margin-top:1px}
+
+  /* numeros */
+  .grafico{display:flex;flex-direction:column;gap:16px;margin-top:4px}
+  .medidor-item .titulo{display:flex;justify-content:space-between;gap:10px;font-size:12.2px;color:var(--medio);
+    margin-bottom:8px}
+  .medidor-item .titulo em{font-style:normal;font-size:10.2px;color:#54687d;letter-spacing:.07em;
+    text-transform:uppercase;white-space:nowrap}
+  .linha-barra{display:grid;grid-template-columns:56px minmax(0,1fr) 74px;align-items:center;gap:9px;
+    margin-bottom:5px}
+  .linha-barra .rot{font-size:11px;color:var(--fraco)}
+  .linha-barra .rot.t{color:var(--verde)}
+  .linha-barra .rot.s{color:var(--agua)}
+  .linha-barra .val{font-family:var(--mono);font-size:11.4px;color:var(--texto);text-align:right}
+  .medidor{height:9px;border-radius:5px;background:#0a121b;overflow:hidden;position:relative}
+  .medidor i{display:block;height:100%;border-radius:5px;transition:width 1s cubic-bezier(.2,.8,.2,1);width:0}
+  .medidor.tub i{background:linear-gradient(90deg,#0f9d6a,#34d399)}
+  .medidor.sql i{background:linear-gradient(90deg,#1e5f8a,#38bdf8)}
+  .legenda{display:flex;gap:14px;font-size:11px;color:var(--fraco);margin-top:10px;flex-wrap:wrap}
+  .legenda span{display:flex;align-items:center;gap:6px}
+  .legenda i{width:9px;height:9px;border-radius:3px;display:inline-block}
+  .legenda .t{background:var(--verde)} .legenda .s{background:var(--agua)}
+  @media (max-width:420px){
+    .linha-barra{grid-template-columns:52px minmax(0,1fr) 66px}
+    .medidor-item .titulo em{display:none}
+  }
+
+  /* limites */
+  .grade-limites{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  @media (max-width:920px){.grade-limites{grid-template-columns:1fr 1fr}}
+  @media (max-width:600px){.grade-limites{grid-template-columns:1fr}}
+  .limite-card{background:var(--card);border:1px solid var(--linha);border-radius:11px;padding:13px 14px;
+    font-size:12.6px;color:var(--medio);display:flex;gap:9px;align-items:flex-start}
+  .limite-card svg{flex:none;color:var(--aviso);margin-top:2px}
+  .limite-card.ok{border-color:rgba(52,211,153,.22);background:rgba(52,211,153,.03)}
+  .limite-card.ok svg{color:var(--verde)}
+  .limite-card.ok b{color:var(--texto);font-weight:600}
+  .limite-card b{color:var(--texto);font-weight:600}
+  .limite-card code{font-family:var(--mono);font-size:11.4px;color:#bfe9ff}
+
+  footer{border-top:1px solid var(--linha);padding:30px 0 46px;color:var(--fraco);font-size:12.3px}
+  .rodape-final{display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap;align-items:center}
+  .rodape-final .links{display:flex;gap:14px}
+  .rodape-final a{transition:.15s}
+  .rodape-final a:hover{color:var(--texto)}
+
+  .toast{position:fixed;right:18px;bottom:18px;z-index:70;display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+  .toast div{background:#0f1c28;border:1px solid var(--linha2);border-left:3px solid var(--verde);
+    border-radius:9px;padding:10px 14px;font-size:12.4px;color:var(--texto);box-shadow:var(--sombra);
+    animation:entrar .22s ease}
+  .toast div.falha{border-left-color:var(--erro)}
+  @keyframes entrar{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+  .revelar{opacity:0;transform:translateY(16px);transition:opacity .55s ease,transform .55s ease}
+  .revelar.visivel{opacity:1;transform:none}
+  @media (prefers-reduced-motion:reduce){
+    *{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+    .revelar{opacity:1;transform:none}
+  }
+  /* ------------------------------------------------ tabela, paleta, print */
+  .rodape-tabela{display:flex;justify-content:space-between;gap:10px;padding:7px 12px;border-top:1px solid var(--linha);
+    font-family:var(--mono);font-size:10.8px;color:var(--fraco);background:#0a121b;position:sticky;bottom:0}
+  .saida .vazio.sem-linha{color:var(--medio)}
+  td.num{text-align:right;font-variant-numeric:tabular-nums}
+  td.nulo{color:#516378;font-style:italic}
+  .paleta{position:fixed;inset:0;z-index:90;display:none;background:rgba(3,7,11,.72);backdrop-filter:blur(5px);
+    padding:12vh 16px 16px;justify-content:center;align-items:flex-start}
+  .paleta.aberta{display:flex}
+  .paleta-caixa{width:min(640px,100%);background:var(--card);border:1px solid var(--linha2);border-radius:14px;
+    box-shadow:var(--sombra);overflow:hidden}
+  .paleta-caixa input{width:100%;border:0;background:#0a121b;color:var(--texto);font:inherit;
+    padding:14px 16px;border-bottom:1px solid var(--linha);outline:none}
+  .paleta-caixa ul{list-style:none;margin:0;padding:6px;max-height:44vh;overflow:auto}
+  .paleta-caixa li{padding:9px 12px;border-radius:9px;cursor:pointer;display:flex;justify-content:space-between;
+    gap:12px;align-items:baseline}
+  .paleta-caixa li b{font-family:var(--mono);font-size:11.6px;font-weight:600;color:var(--texto);
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .paleta-caixa li span{font-size:10.4px;color:var(--fraco);white-space:nowrap}
+  .paleta-caixa li.sel, .paleta-caixa li:hover{background:#132234}
+  .paleta-pe{padding:8px 14px;border-top:1px solid var(--linha);font-size:10.6px;color:var(--fraco);
+    font-family:var(--mono);display:flex;gap:6px;align-items:center}
+  /* ============================================================ TEMA EDITORIAL
+     Reestilização: preto quente, serifa de revista, verde-limão como único acento.
+     Regras novas vêm depois das antigas, então vencem por ordem de cascata. */
+  :focus-visible{outline:2px solid var(--verde);outline-offset:3px;border-radius:2px}
+  .pular{position:absolute;left:-9999px;top:0;background:var(--verde);color:#0b0b0a;padding:8px 14px;
+    font-family:var(--mono);font-size:11px;letter-spacing:.1em;z-index:999}
+  .pular:focus{left:8px;top:8px}
+  .aviso-offline{position:fixed;left:0;right:0;top:0;z-index:900;display:none;align-items:center;gap:10px;
+    justify-content:center;flex-wrap:wrap;background:#2a1d05;border-bottom:1px solid #6b4a12;
+    color:#f5d79a;font-family:var(--mono);font-size:10.6px;letter-spacing:.04em;padding:9px 14px;text-align:center}
+  .aviso-offline a{color:var(--verde);text-decoration:underline}
+  body.sem-motor .aviso-offline{display:flex}
+  body.sem-motor{--altura-aviso:38px}
+  @media (prefers-reduced-motion: reduce){
+    *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;
+      transition-duration:.001ms!important;scroll-behavior:auto!important}
+    .aurora,.brilho{display:none!important}
+  }
+  :root{
+    --bg:#0b0b0a; --card:#121211; --card2:#161614; --card3:#0e0e0d;
+    --linha:#26251f; --linha2:#3b382e;
+    --texto:#f4f1e8; --medio:#b7b2a4; --fraco:#8a8578;
+    --verde:#c9f24d; --verde2:#a8cf3a; --agua:#e6dfc9; --roxo:#c8b6f2;
+    --erro:#ff6a4d; --aviso:#f0b13c; --rosa:#f2a0b8;
+    --serifa:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;
+  }
+  html{scroll-padding-top:76px}
+  body{background:var(--bg);font-size:16px;line-height:1.62;letter-spacing:.002em}
+  body::before{
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='.35'/%3E%3C/svg%3E");
+    opacity:.05; mask-image:none}
+
+  /* ---------------------------------------------------------------- topo */
+  header{background:rgba(11,11,10,.88);border-bottom:1px solid var(--linha);backdrop-filter:blur(10px)}
+  .barra-topo{height:66px;gap:22px}
+  .marca svg{filter:none;width:30px;height:30px}
+  .marca strong{font-family:var(--serifa);font-size:19px;font-weight:600;letter-spacing:-.01em}
+  .marca small{font-family:var(--mono);font-size:9.4px;letter-spacing:.18em;text-transform:uppercase;color:var(--fraco)}
+  nav a{font-family:var(--mono);font-size:10.6px;letter-spacing:.14em;text-transform:uppercase;color:var(--fraco);
+    padding:9px 2px;margin:0 12px;border-radius:0}
+  nav a:hover{color:var(--texto);background:none}
+  nav a.ativo{color:var(--texto)}
+  nav a.ativo::after{left:0;right:0;bottom:0;height:1px;background:var(--verde);border-radius:0}
+  .status{font-family:var(--mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;
+    border:1px solid var(--linha2);background:transparent;border-radius:2px;padding:7px 10px;color:var(--medio)}
+  .ponto{background:var(--verde);box-shadow:none;width:6px;height:6px}
+  .icone-btn{border-radius:2px;background:transparent;border-color:var(--linha2);width:32px;height:32px}
+  .icone-btn:hover{background:var(--card2);border-color:var(--verde);color:var(--verde)}
+
+  /* ---------------------------------------------------------------- hero */
+  .limite{max-width:1180px}
+  .hero{padding:100px 0 64px;grid-template-columns:1.15fr .85fr;gap:64px;align-items:end}
+  .selo-topo{border-radius:0;background:none;border:0;padding:0;gap:10px;
+    font-family:var(--mono);font-size:10px;letter-spacing:.22em;color:var(--verde);text-transform:uppercase}
+  .selo-topo i{width:22px;height:1px;border-radius:0;box-shadow:none;background:var(--verde)}
+  h1{font-family:var(--serifa);font-size:clamp(44px,5.6vw,82px);font-weight:600;line-height:1.02;
+    letter-spacing:-.032em;margin:22px 0 0;text-wrap:balance}
+  h1 .grad{background:none;-webkit-text-fill-color:currentColor;color:var(--verde);font-style:italic;font-weight:500}
+  .hero p.sub{font-size:16.5px;line-height:1.66;color:var(--medio);max-width:46ch;margin:22px 0 0}
+  .hero p.sub b{color:var(--texto);font-weight:600}
+  .acoes-hero{margin-top:30px;display:flex;gap:12px;flex-wrap:wrap}
+  .botao{border-radius:2px;border:1px solid var(--linha2);background:transparent;color:var(--texto);
+    font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;padding:13px 20px;gap:9px}
+  .botao:hover{border-color:var(--verde);color:var(--verde);background:transparent;transform:none}
+  .botao.forte{background:var(--verde);border-color:var(--verde);color:#0b0b0a}
+  .botao.forte:hover{background:var(--verde2);border-color:var(--verde2);color:#0b0b0a}
+
+  /* ------------------------------------------------------- console / paineis */
+  .painel{border:1px solid var(--linha);border-radius:4px;background:var(--card);box-shadow:none}
+  .painel-topo{border-bottom:1px solid var(--linha);padding:11px 14px;background:transparent}
+  .painel-topo h3{font-family:var(--mono);font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--fraco)}
+  .painel-acoes button{font-family:var(--mono);font-size:10.4px;letter-spacing:.06em;text-transform:uppercase;
+    border-radius:2px;border:1px solid var(--linha2);background:transparent;color:var(--medio);padding:7px 11px}
+  .painel-acoes button:hover{border-color:var(--verde);color:var(--verde)}
+  button.principal{background:var(--verde)!important;color:#0b0b0a!important;border-color:var(--verde)!important;font-weight:700}
+  button.principal:hover{background:var(--verde2)!important;color:#0b0b0a!important}
+  .editor-area{background:var(--card3)}
+  .editor,.realce,.gutter{font-family:var(--mono);font-size:12.4px;line-height:1.75;color:#e9e6da}
+  .gutter{color:#4d4a41;border-right:1px solid var(--linha)}
+  .realce .k{color:var(--verde);font-weight:600}
+  .realce .s{color:#e9c06a}
+  .realce .n{color:var(--roxo)}
+  .realce .c{color:#5f5b50;font-style:italic}
+  .editor::selection{background:rgba(201,242,77,.24)}
+  .chip{border-radius:2px;border:1px solid var(--linha);background:transparent;color:var(--medio);
+    font-family:var(--mono);font-size:10.4px;letter-spacing:.04em;padding:5px 9px}
+  .chip:hover{border-color:var(--verde);color:var(--verde);background:transparent}
+  .chip.forte{color:var(--verde);border-color:rgba(201,242,77,.4)}
+  .abas{border-bottom:1px solid var(--linha)}
+  .aba{font-family:var(--mono);font-size:10.4px;letter-spacing:.12em;text-transform:uppercase;border-radius:0;padding:9px 12px}
+  .aba.ativa{color:var(--verde);border-bottom:1px solid var(--verde);background:none}
+  .saida{background:var(--card3)}
+  .faixa{border-top:1px solid var(--linha);background:transparent;font-family:var(--mono);font-size:10.4px;color:var(--fraco)}
+  .faixa b{color:var(--texto);font-weight:600}
+  .schema-lista{background:var(--card3)}
+  .tabela-item{border-radius:2px}
+  .tabela-item:hover{background:#1a1a17}
+  .tabela-item .nome{font-family:var(--mono);font-size:12px}
+  .tabela-item .qtd{font-family:var(--mono);font-size:10px;color:var(--fraco)}
+
+  /* --------------------------------------------------------------- tabela */
+  table{font-family:var(--mono);font-size:11.8px}
+  thead th{background:#171714;color:var(--fraco);font-size:9.8px;letter-spacing:.14em;text-transform:uppercase;
+    border-bottom:1px solid var(--linha2);padding:9px 14px}
+  td{padding:8px 14px;border-bottom:1px solid #1c1c19;color:#e7e3d6}
+  tbody tr:hover td{background:rgba(201,242,77,.05)}
+  tbody tr:nth-child(even) td{background:rgba(255,255,255,.014)}
+  td.num{color:var(--verde)}
+  .rodape-tabela{background:#171714;border-top:1px solid var(--linha2);font-size:10px;color:var(--fraco);letter-spacing:.04em}
+
+  /* -------------------------------------------------------------- seções */
+  section{padding:76px 0 8px;border-top:1px solid var(--linha)}
+  .cabecalho{margin-bottom:10px}
+  .cabecalho .num{font-family:var(--serifa);font-size:54px;line-height:.9;color:transparent;
+    -webkit-text-stroke:1px var(--linha2);letter-spacing:-.02em}
+  h2{font-family:var(--serifa);font-size:clamp(27px,3.1vw,40px);font-weight:600;line-height:1.14;
+    letter-spacing:-.02em;margin:0 0 14px;max-width:26ch;text-wrap:balance}
+  .descr{font-size:15.4px;line-height:1.7;color:var(--medio);max-width:74ch}
+  .descr b{color:var(--texto)}
+  .descr code,.bloco code,.limite-card code,.etapa code,.nota code{
+    font-family:var(--mono);font-size:.9em;color:var(--verde);background:rgba(201,242,77,.07);
+    border:1px solid rgba(201,242,77,.16);border-radius:2px;padding:1px 5px}
+  .bloco{border:1px solid var(--linha);border-radius:4px;background:var(--card);padding:22px;box-shadow:none}
+  .bloco h3{font-family:var(--mono);font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--fraco);
+    margin:0 0 14px;font-weight:600}
+  .bloco:hover{transform:none;box-shadow:none}
+  .limite-card{background:transparent;border:0;border-top:1px solid var(--linha);border-radius:0;padding:13px 0;
+    display:flex;gap:11px;align-items:flex-start;font-size:13.6px;color:var(--medio);line-height:1.55}
+  .limite-card.ok{background:transparent;border:0;border-top:1px solid var(--linha)}
+  .limite-card.ok b{color:var(--texto);font-weight:600}
+  .limite-card.ok svg,.limite-card svg{color:var(--verde);flex:0 0 auto;margin-top:2px}
+  .limite-card:not(.ok) svg{color:var(--aviso)}
+  .grade-limites{gap:0 34px}
+  .nota{border:1px solid var(--linha2);border-left:2px solid var(--verde);border-radius:0;background:transparent;
+    font-size:13.4px;color:var(--medio)}
+  .nota.aviso{border-left-color:var(--aviso)}
+
+  /* --------------------------------------------------------------- etapas */
+  .etapa{border:1px solid var(--linha);border-radius:4px;background:var(--card);box-shadow:none}
+  .etapa:hover{transform:none;border-color:var(--linha2)}
+  .etapa h3{font-size:13.4px}
+  .etapa .indice{font-family:var(--mono);color:var(--verde);border-radius:2px;background:rgba(201,242,77,.08)}
+  .etapa::before{display:none}
+
+  /* --------------------------------------------------------- terminal/codigo */
+  .terminal{border:1px solid var(--linha);border-radius:4px;background:#0d0d0c;box-shadow:none}
+  .terminal-topo{background:#141412;border-bottom:1px solid var(--linha);border-radius:0}
+  .terminal-topo span.titulo{font-family:var(--mono);font-size:10.4px;letter-spacing:.12em;color:var(--fraco)}
+  .terminal-corpo{font-family:var(--mono);font-size:12.2px;color:#ded9cb}
+  .terminal-corpo .prompt,.terminal-corpo .ok{color:var(--verde)}
+  .terminal-pe{background:#141412;border-top:1px solid var(--linha)}
+  pre.codigo,.codigo{border:1px solid var(--linha);border-radius:4px;background:#0d0d0c}
+  pre.codigo .kw{color:var(--verde)}
+  pre.codigo .st{color:#e9c06a}
+  pre.codigo .cm{color:#5f5b50}
+  .linha-tempo::before{background:var(--linha2)}
+  .linha-tempo li::before{background:var(--verde);box-shadow:none}
+
+  /* -------------------------------------------------------------- métricas */
+  .metricas{gap:0;border:1px solid var(--linha);border-radius:4px;background:var(--card);overflow:hidden}
+  .metrica{border:0;border-right:1px solid var(--linha);border-radius:0;background:transparent;padding:24px 20px}
+  .metrica:last-child{border-right:0}
+  .metrica:hover{background:#171714;transform:none}
+  .metrica .valor{font-family:var(--serifa);font-size:34px;font-weight:600;letter-spacing:-.02em;color:var(--texto)}
+  .metrica .rotulo{font-family:var(--mono);font-size:9.8px;letter-spacing:.16em;text-transform:uppercase;color:var(--fraco)}
+  .medidor{height:6px;border-radius:0;background:#1d1d1a}
+  .medidor i{border-radius:0}
+  .medidor.tub i{background:var(--verde)}
+  .medidor.sql i{background:#6d6a5e}
+  .linha-barra .rot{font-family:var(--mono);font-size:10.4px;letter-spacing:.06em}
+  .linha-barra .val{font-family:var(--mono);font-size:10.6px;color:var(--texto)}
+
+  /* ------------------------------------------------------ paleta / toast */
+  .paleta{background:rgba(6,6,5,.82)}
+  .paleta-caixa{border-radius:4px;border-color:var(--linha2);background:var(--card);box-shadow:0 40px 80px -40px #000}
+  .paleta-caixa input{background:#0e0e0d;font-family:var(--mono);font-size:12.4px}
+  .paleta-caixa li{border-radius:2px}
+  .paleta-caixa li b{font-size:11.4px}
+  .paleta-caixa li.sel,.paleta-caixa li:hover{background:#1c1c18}
+  .paleta-pe{font-size:9.8px;letter-spacing:.08em}
+  .toast div{border-radius:2px;background:var(--texto);color:#0b0b0a;font-family:var(--mono);font-size:11px;font-weight:600}
+  .toast div.falha{background:var(--erro);color:#160b08}
+
+  /* -------------------------------------------------------------- rodapé */
+  footer{border-top:1px solid var(--linha);background:transparent;padding:56px 0 46px}
+  .rodape-final{font-size:13px;color:var(--fraco)}
+  .rodape-final a{color:var(--medio);border-bottom:1px solid var(--linha2)}
+  .rodape-final a:hover{color:var(--verde);border-color:var(--verde)}
+  kbd{font-family:var(--mono);background:#1a1a17;border:1px solid var(--linha2);border-radius:2px;
+    color:var(--texto);font-size:10.6px;padding:1px 5px}
+  .pular{background:var(--verde);color:#0b0b0a}
+  #progresso{background:var(--verde)}
+
+
+  /* ajustes de ritmo */
+  .hero p.sub{max-width:44ch;line-height:1.74}
+  .hero .metricas{margin-top:36px}
+  .metricas{margin-top:8px}
+  .hero{align-items:center}
+  .bolinha{width:6px;height:6px;background:transparent;border:1px solid #4a4638}
+  .bolinha.v,.bolinha.a,.bolinha.g{background:transparent}
+  .terminal{box-shadow:0 30px 60px -40px #000}
+  .painel-acoes button{color:#cfcabb;border-color:#4a4638}
+  .painel-acoes button:hover{color:var(--verde);border-color:var(--verde)}
+  .schema-lista{padding:6px 8px}
+  .tabela-item{padding:9px 8px}
+  .tabela-item ul{margin-top:6px}
+  .tabela-item li{padding:2px 0}
+  .hero .acoes-hero{margin-top:28px}
+  @media (max-width:1020px){
+    .hero{align-items:start}
+    .metricas{grid-template-columns:1fr 1fr}
+  }
+
+  /* refino editorial */
+  .cabecalho{display:flex;align-items:center;gap:16px;margin:0 0 6px}
+  .cabecalho::after{content:"";flex:1;height:1px;background:var(--linha)}
+  #limites section{counter-reset:recurso}
+  #limites .bloco:last-of-type{counter-reset:recurso}
+  .limite-card{counter-increment:recurso;position:relative;padding-left:0}
+  .limite-card.ok svg{order:3;margin-left:auto;opacity:.5}
+  .grade-limites .limite-card::before{
+    content:counter(recurso,decimal-leading-zero);font-family:var(--mono);font-size:9.4px;
+    color:#5d594e;letter-spacing:.08em;min-width:20px;padding-top:3px}
+  .hero{padding:104px 0 72px}
+  .acoes-hero{margin-top:36px!important}
+  .metricas{margin-top:40px}
+  section{padding:84px 0 12px}
+  .h2, h2{margin-bottom:16px}
+
+  /* benchmark legível */
+  .linha-barra{gap:12px;margin:9px 0;align-items:center}
+  .linha-barra .rot{width:66px;color:var(--fraco);font-size:10px}
+  .linha-barra .val{min-width:80px;text-align:right;font-size:11px;color:var(--texto)}
+  .medidor{height:7px;background:#1c1c18;border:1px solid #2b2b25;flex:1}
+  .medidor i{border-radius:0;height:100%}
+  .medidor.tub i{background:var(--verde)}
+  .medidor.sql i{background:#6f6b5e}
+  .linha-barra:first-child .val{color:var(--verde);font-weight:700}
+  .linha-barra .rot.t{color:var(--texto)}
+  .legenda{margin-top:10px;color:var(--fraco);font-size:10.4px}
+  .legenda i{width:8px;height:8px;border-radius:1px;display:inline-block}
+  .legenda .t{color:var(--verde)}
+  .legenda .s{color:#b9b4a6}
+
+  /* matriz de etapas */
+  .fluxo{gap:0;border-top:1px solid var(--linha);border-left:1px solid var(--linha);border-radius:4px;overflow:hidden}
+  .etapa{border:0;border-right:1px solid var(--linha);border-bottom:1px solid var(--linha);border-radius:0;
+    background:var(--card);padding:22px 20px}
+  .etapa:hover{background:#171714;border-color:var(--linha)}
+  .etapa .indice{font-family:var(--mono);font-size:9.4px;letter-spacing:.16em;color:var(--fraco);margin-bottom:10px}
+  .etapa h3{font-family:var(--serifa);font-size:19px;font-weight:600;letter-spacing:-.01em;gap:8px;align-items:center}
+  .etapa h3 svg{color:var(--verde);flex:0 0 auto}
+  .etapa p{font-size:13.3px;line-height:1.6;color:var(--medio);margin:8px 0 0}
+  .etapa code{background:rgba(201,242,77,.05);border-color:rgba(201,242,77,.12)}
+  @media (max-width:960px){ .etapa:nth-child(2n){border-right:0} }
+  @media (max-width:560px){ .etapa{border-right:0} }
+
+  /* mobile: hero empilhado sem estourar */
+  @media (max-width:1020px){ .hero{grid-template-columns:1fr} }
+  .hero > *{min-width:0;max-width:100%}
+  .terminal{min-width:0;max-width:100%;width:100%}
+  .terminal-corpo{overflow-x:auto}
+  .terminal-corpo .linha{white-space:nowrap}
+  table.bench td.num{font-size:12px;letter-spacing:0}
+  @media (max-width:700px){
+    h1{font-size:clamp(34px,9.4vw,44px);line-height:1.06}
+    .hero{padding:64px 0 44px;gap:34px}
+    .hero p.sub{font-size:15px;line-height:1.68}
+    .metricas{grid-template-columns:1fr 1fr}
+    .metrica{padding:18px 14px}
+    .metrica .valor{font-size:27px}
+    .cabecalho .num{font-size:42px}
+  }
+
+  /* ====================================================== acabamento premium */
+  body{position:relative}
+  body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+    background:
+      radial-gradient(920px 520px at 80% -6%, rgba(201,242,77,.10), transparent 62%),
+      radial-gradient(720px 460px at 6% 4%, rgba(255,146,76,.075), transparent 64%),
+      radial-gradient(900px 700px at 50% 108%, rgba(56,189,248,.05), transparent 70%)}
+  .hero{position:relative}
+  .hero::after{content:"";position:absolute;left:-8%;top:18%;width:420px;height:420px;z-index:-1;
+    background:radial-gradient(closest-side,rgba(201,242,77,.14),transparent 72%);filter:blur(12px);pointer-events:none}
+
+  /* borda em gradiente nos paineis */
+  .painel,.bloco,.terminal,.metricas,.paleta-caixa{position:relative;
+    background-image:linear-gradient(180deg,#141412,#100f0e 62%,#0f0e0d);
+    box-shadow:0 30px 60px -46px #000, inset 0 1px 0 rgba(255,255,255,.03)}
+  .painel::before,.bloco::before,.terminal::before,.metricas::before{
+    content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;pointer-events:none;
+    background:linear-gradient(150deg,rgba(201,242,77,.42),rgba(255,255,255,.13) 32%,rgba(255,255,255,.05) 66%,rgba(201,242,77,.2));
+    -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+    -webkit-mask-composite:xor;mask-composite:exclude}
+  .terminal{border-color:transparent}
+  .terminal::after{content:"";position:absolute;inset:auto 12% -22px;height:40px;z-index:-1;
+    background:radial-gradient(closest-side,rgba(201,242,77,.22),transparent 75%);filter:blur(14px)}
+
+  /* hover com vida */
+  .bloco,.etapa,.limite-card,.tabela-item,.metrica,.painel{transition:transform .22s ease, box-shadow .22s ease, background .22s ease}
+  .bloco:hover{transform:translateY(-2px);box-shadow:0 34px 60px -40px #000, inset 0 1px 0 rgba(255,255,255,.05)}
+  .etapa:hover{transform:none;background:linear-gradient(180deg,#191917,#131311)}
+  .limite-card{transition:padding-left .2s ease,border-color .2s ease}
+  .limite-card:hover{border-top-color:rgba(201,242,77,.45)}
+
+  /* botao principal com brilho contido */
+  .botao.forte,button.principal{
+    background-image:linear-gradient(135deg,#dbff63,#b6dd42)!important;border-color:transparent!important;
+    box-shadow:0 12px 28px -14px rgba(201,242,77,.55), inset 0 1px 0 rgba(255,255,255,.35)}
+  .botao.forte:hover,button.principal:hover{box-shadow:0 16px 34px -14px rgba(201,242,77,.7)}
+
+  /* nav ativa em pilula discreta */
+  nav a.ativo{background:rgba(201,242,77,.07);border-radius:2px}
+  nav a.ativo::after{left:12px;right:12px}
+
+  /* numero da secao com brilho */
+  .cabecalho .num{-webkit-text-stroke:1px rgba(201,242,77,.55);text-shadow:0 0 34px rgba(201,242,77,.18)}
+
+  /* tabela com hover em gradiente */
+  tbody tr:hover td{background:linear-gradient(90deg,rgba(201,242,77,.09),rgba(201,242,77,.02))}
+
+  /* destaque no primeiro cartao de metrica */
+  .metrica:first-child{background:linear-gradient(180deg,rgba(201,242,77,.06),transparent)}
+  .metrica .valor{text-shadow:0 0 28px rgba(201,242,77,.12)}
+
+  /* faixas de secao */
+  section{position:relative}
+  .cabecalho::after{background:linear-gradient(90deg,rgba(201,242,77,.35),var(--linha) 30%)}
+
+  @media (max-width:700px){
+    .hero::after{width:300px;height:300px}
+  }
+
+  /* correções do premium */
+  .hero::before{right:-4%;top:38%;font-size:clamp(80px,11vw,150px);-webkit-text-stroke:1px rgba(201,242,77,.07);z-index:-1}
+  .botao.forte,button.principal{box-shadow:0 10px 22px -16px rgba(201,242,77,.5), inset 0 1px 0 rgba(255,255,255,.3)!important}
+  .botao.forte:hover,button.principal:hover{box-shadow:0 14px 26px -16px rgba(201,242,77,.6)!important}
+  .metrica .valor,.metrica.agua .valor,.metrica.rosa .valor,.metrica.roxo .valor,.metrica.verde .valor{color:var(--texto)!important}
+  .metrica:first-child .valor{color:var(--verde)!important}
+
+  .regua-nota{margin:10px 0 0;font-family:var(--mono);font-size:9.8px;letter-spacing:.04em;color:#6f6b5f}
+  .linha-barra .medidor{margin:0 10px}
+
+  .bench-wrap{border:1px solid var(--linha);border-radius:4px;overflow:hidden;background:#0f0f0e}
+  table.bench{width:100%;border-collapse:collapse;font-size:12px}
+  table.bench th{font-family:var(--mono);font-size:9.4px;letter-spacing:.14em;text-transform:uppercase;color:var(--fraco);
+    text-align:left;padding:11px 14px;border-bottom:1px solid var(--linha2);background:#151513}
+  table.bench th:nth-child(2),table.bench th:nth-child(3){text-align:right;width:110px}
+  table.bench th:nth-child(4){text-align:right;width:132px}
+  table.bench td{padding:12px 14px;border-bottom:1px solid #1c1c19;color:var(--medio)}
+  table.bench tr:last-child td{border-bottom:0}
+  table.bench td.num{text-align:right;font-family:var(--mono);color:#d7d2c4}
+  table.bench td.vence{color:var(--verde);font-weight:700}
+  table.bench td.perde{opacity:.72}
+  table.bench td.razao{text-align:right;font-family:var(--mono);font-size:10.4px;color:var(--fraco);
+    letter-spacing:.04em;white-space:normal}
+  table.bench tbody tr:hover td{background:rgba(201,242,77,.045)}
+
+  .bench-wrap{overflow-x:auto}
+  table.bench{width:100%;table-layout:fixed;min-width:0}
+  table.bench td,table.bench th{overflow:hidden;text-overflow:ellipsis;white-space:normal;word-break:break-word}
+  table.bench th,table.bench td{padding:10px 12px}
+  table.bench td:first-child{white-space:normal}
+  table.bench th:nth-child(2),table.bench th:nth-child(3){width:88px}
+  table.bench th:nth-child(4){width:66px}
+  table.bench td.razao{font-size:10.6px;color:var(--verde);opacity:.85}
+
+  @media (max-width:700px){
+    table.bench{min-width:430px}
+    table.bench td,table.bench th{white-space:normal}
+  }
+  @media print{
+    header, nav, .painel-schema, .editor-area, .rodape-editor, .abas, .faixa, .pular, #progresso,
+    .paleta, .acoes-topo, .hero, .bloco, footer { display:none !important }
+    body{background:#fff;color:#111}
+    .saida{max-height:none;overflow:visible}
+    table{font-size:10.5px}
+    thead th{background:#eee;color:#111}
+    .console-grade{display:block}
+  }
+</style>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"TubarãoDB",
+ "applicationCategory":"DeveloperApplication","operatingSystem":"Linux, macOS, Windows",
+ "description":"Banco de dados relacional escrito do zero em Python: páginas com checksum, WAL com recuperação após queda, B+tree em disco, transações, índices e parser SQL próprio.",
+ "offers":{"@type":"Offer","price":"0","priceCurrency":"BRL"},
+ "author":{"@type":"Person","name":"Matheus Mendes","url":"https://github.com/ManowTheusZica"}}
+</script>
+</head>
+<body>
+<a class="pular" href="#console">Pular para o console</a>
+<div class="aviso-offline" role="status">O site está aberto, mas o motor não respondeu — o console precisa do servidor. <a href="#rodar">Veja como rodar em 30 segundos</a>.</div>
+<a class="pular" href="#console">Pular para o console</a>
+<div id="progresso"></div>
+
+<header>
+  <div class="limite barra-topo">
+    <a class="marca" href="#topo" aria-label="TubarãoDB, início">
+      <svg width="34" height="34" viewBox="0 0 34 34" fill="none" aria-hidden="true">
+        <rect x="1" y="1" width="32" height="32" rx="9" fill="url(#g)"/>
+        <path d="M9 12h16M9 12v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V12M13 17h8M13 21h5"
+              stroke="#04120b" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+        <defs><linearGradient id="g" x1="0" y1="0" x2="34" y2="34">
+          <stop stop-color="#c9f24d"/><stop offset="1" stop-color="#a8cf3a"/></linearGradient></defs>
+      </svg>
+      <div>
+        <strong>TubarãoDB</strong>
+        <small>engine relacional, do zero</small>
+      </div>
+    </a>
+
+    <nav id="nav" aria-label="Seções">
+      <a href="#console">Console</a>
+      <a href="#como-funciona">Arquitetura</a>
+      <a href="#commit">Durabilidade</a>
+      <a href="#numeros">Números</a>
+      <a href="#limites">Recursos</a>
+      <a href="#rodar">Rodar</a>
+    </nav>
+
+    <div class="acoes-topo">
+      <div class="status"><span class="ponto" id="ponto-status"></span><span id="texto-status">conectando…</span></div>
+      <a class="icone-btn" href="https://github.com/ManowTheusZica/tubaraodb" target="_blank" rel="noopener" aria-label="GitHub">
+        <svg width="17" height="17" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A7.995 7.995 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+      </a>
+      <button class="icone-btn" id="menu-btn" aria-label="Abrir menu" aria-expanded="false">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main id="topo">
+  <div class="limite">
+    <div class="hero">
+      <div>
+        <div class="selo-topo"><i></i>MOTOR PRÓPRIO · SEM SQLITE EMBUTIDO</div>
+        <h1>Um banco relacional<br><span class="grad">de baixo para cima.</span></h1>
+        <p class="sub">
+          Páginas de <b>4 KB com checksum</b>, <b>WAL</b> que sobrevive a queda no meio da escrita e
+          <b>árvore B+</b> em disco com split, borrow e merge.
+          Em cima disso: parser SQL escrito à mão, transações, índices, janelas e snapshots.
+          <b>Zero dependências de armazenamento.</b>
+        </p>
+        <div class="cta">
+          <a class="botao forte" href="#console">
+            Abrir console
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 5v14M5 12l7 7 7-7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </a>
+          <a class="botao" href="https://github.com/ManowTheusZica/tubaraodb" target="_blank" rel="noopener">
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A7.995 7.995 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+            Código-fonte
+          </a>
+        </div>
+
+        <div class="metricas">
+          <div class="metrica verde"><div class="valor" data-contar="201">0</div><div class="rotulo">testes passando</div></div>
+          <div class="metrica agua"><div class="valor" data-contar="87" data-sufixo="%">0</div><div class="rotulo">de cobertura</div></div>
+          <div class="metrica roxo"><div class="valor">0</div><div class="rotulo">dependências</div></div>
+          <div class="metrica rosa"><div class="valor">0,08<span>ms</span></div><div class="rotulo">busca por chave</div></div>
+        </div>
+      </div>
+
+      <div class="terminal" aria-hidden="true">
+        <div class="terminal-topo">
+          <span class="bolinha v"></span><span class="bolinha a"></span><span class="bolinha g"></span>
+          <span class="titulo">tubarao@local — session 01</span>
+        </div>
+        <div class="terminal-corpo">
+          <div class="linha"><span class="prompt">tubarao&gt;</span> <span class="cmd">BEGIN; INSERT INTO contas VALUES (1,'Ana',1250.50,true);</span></div>
+          <div class="linha dim">  parser ....... ok, 1 comando, AST válida</div>
+          <div class="linha dim">  planejador ... chave primária → B+tree</div>
+          <div class="linha dim">  heap ........ rid 2:0, 31 bytes</div>
+          <div class="linha dim">  wal ......... página 3 + commit, fsync</div>
+          <div class="linha ok">  commit ok — 1 linha, 1,8 ms</div>
+          <div class="linha"><span class="prompt">tubarao&gt;</span> <span class="cmd">SELECT nome FROM contas WHERE id = 1;</span></div>
+          <div class="linha dim">  B+tree ...... altura 1, 0,10 ms</div>
+          <div class="linha">  Ana</div>
+          <div class="linha"><span class="prompt">tubarao&gt;</span> <span class="cursor"></span></div>
+        </div>
+        <div class="terminal-pe">
+          <span>páginas <b id="pe-paginas">—</b></span>
+          <span>arquivo <b id="pe-arquivo">—</b></span>
+          <span>wal <b id="pe-wal">—</b></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================================ CONSOLE -->
+  <div class="limite" id="console">
+    <section>
+      <div class="cabecalho"><span class="num">01</span></div>
+      <h2>Console — SQL de verdade, rodando no motor</h2>
+      <p class="descr">
+        Cada comando atravessa parser, planejador e WAL, igual a uma aplicação real. Crie, insira, consulte,
+        atualize e apague. O painel da esquerda mostra o schema vivo do banco; clique numa tabela para puxar os dados.
+      </p>
+
+      <div class="console-grade">
+        <aside class="painel painel-schema">
+          <div class="painel-topo">
+            <h3>Schema</h3>
+            <div class="painel-acoes"><button class="ghost" id="recarregar-schema" title="Recarregar">↻</button></div>
+          </div>
+          <div class="schema-lista" id="schema">
+            <div class="schema-vazio">carregando…</div>
+          </div>
+        </aside>
+
+        <div class="painel">
+          <div class="painel-topo">
+            <h3>Editor</h3>
+            <div class="painel-acoes">
+              <button id="historico-btn" title="Histórico e exemplos (Ctrl+K)">Histórico</button>
+              <button id="compartilhar" title="Copiar link com este SQL">Link</button>
+              <button id="limpar">Limpar</button>
+              <button class="principal" id="executar" aria-keyshortcuts="Control+Enter">Executar ⏎</button>
+            </div>
+          </div>
+          <div class="editor-area">
+            <div class="gutter" id="gutter">1</div>
+            <div class="codigo-wrap">
+              <pre class="realce" id="realce" aria-hidden="true"></pre>
+              <textarea class="editor" id="editor" spellcheck="false" autocapitalize="off" autocomplete="off"
+                aria-label="Editor SQL" wrap="off">DROP TABLE IF EXISTS itens;
+DROP TABLE IF EXISTS pedidos;
+
+CREATE TABLE pedidos (id INT PRIMARY KEY, cliente TEXT);
+CREATE TABLE itens (id INT PRIMARY KEY, pedido_id INT, valor REAL, pago BOOL);
+
+INSERT INTO pedidos VALUES (1, 'Ana'), (2, 'Bruno');
+INSERT INTO itens VALUES
+  (1, 1, 120.00, true),
+  (2, 1, 80.50, true),
+  (3, 2, 45.00, false);
+
+CREATE INDEX ix_pedido ON itens (pedido_id);
+
+BEGIN;
+UPDATE itens SET valor = valor + 10 WHERE id = 3;
+COMMIT;
+
+SELECT p.cliente, COUNT(*) AS itens, SUM(i.valor) AS total
+FROM itens i JOIN pedidos p ON i.pedido_id = p.id
+GROUP BY p.cliente
+ORDER BY total DESC;</textarea>
+            </div>
+          </div>
+          <div class="rodape-editor">
+            <span class="chip forte" data-sql="SELECT * FROM itens ORDER BY id">tudo</span>
+            <span class="chip" data-sql="SELECT p.cliente, i.valor FROM itens i JOIN pedidos p ON i.pedido_id = p.id ORDER BY i.valor DESC">join</span>
+            <span class="chip" data-sql="SELECT p.cliente, COUNT(*) AS itens, SUM(i.valor) AS total FROM itens i JOIN pedidos p ON i.pedido_id = p.id GROUP BY p.cliente ORDER BY total DESC">group by</span>
+            <span class="chip" data-sql="BEGIN; UPDATE itens SET pago = true WHERE id = 3; COMMIT;">transacao</span>
+            <span class="chip" data-sql="SELECT * FROM itens WHERE pago = true">pagos</span>
+            <span class="chip" data-sql="EXPLAIN SELECT * FROM itens WHERE id = 2">explain</span>
+            <span class="chip" data-sql="SELECT id, valor, ROW_NUMBER() OVER (ORDER BY valor DESC) AS pos, SUM(valor) OVER (ORDER BY id) AS acumulado FROM itens">janela</span>
+            <span class="chip" data-sql="SELECT cliente FROM pedidos WHERE id IN (SELECT pedido_id FROM itens WHERE valor > 100)">subquery</span>
+            <span class="chip" data-sql="SELECT cliente FROM pedidos UNION ALL SELECT cliente FROM pedidos">union</span>
+            <span class="chip" data-sql="DELETE FROM itens WHERE id = 3">delete</span>
+            <span class="atalhos">Ctrl+Enter roda · Ctrl+K exemplos · Ctrl+↑ histórico</span>
+          </div>
+          </div>
+        </div>
+
+        <div class="painel painel-res">
+          <div class="painel-topo">
+            <h3>Resultado</h3>
+            <div class="painel-acoes">
+              <button id="copiar" class="ghost" title="Copiar saída">Copiar</button>
+              <button id="baixar" class="ghost" title="Baixar CSV">CSV</button>
+            </div>
+          </div>
+          <div class="abas" role="tablist" aria-label="Formato do resultado">
+            <button class="aba ativa" role="tab" aria-selected="true" data-aba="tabela">Tabela</button>
+            <button class="aba" role="tab" aria-selected="false" data-aba="json">JSON</button>
+          </div>
+          <div class="saida" id="resultado" role="tabpanel" aria-live="polite">
+            <div class="vazio">
+              <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10" stroke-linecap="round"/></svg>
+              Rode uma consulta com <kbd>Ctrl</kbd> + <kbd>Enter</kbd>.<br>Vários comandos separados por <b>;</b> executam em sequência.
+            </div>
+          </div>
+          <div class="faixa">
+            <span>tempo <b id="tempo">—</b></span>
+            <span>linhas <b id="linhas">—</b></span>
+            <span>comandos <b id="comandos">—</b></span>
+            <span>páginas <b id="paginas">—</b></span>
+            <span>arquivo <b id="tamanho">—</b></span>
+            <span>wal <b id="wal">—</b></span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ======================================================= ARQUITETURA -->
+  <div class="limite" id="como-funciona">
+    <section>
+      <div class="cabecalho"><span class="num">02</span></div>
+      <h2>O caminho de uma consulta</h2>
+      <p class="descr">
+        Quatro camadas, cada uma com uma responsabilidade só. É o desenho de um banco de produção
+        reduzido ao que dá para ler e auditar em uma tarde.
+      </p>
+
+      <div class="fluxo revelar">
+        <div class="etapa">
+          <div class="indice">01 / ENTRADA</div>
+          <h3><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="m8 6-6 6 6 6M16 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round"/></svg>Parser</h3>
+          <p>Tokeniza, valida a gramática e produz uma AST. Erro de sintaxe traz a posição exata, não um "erro genérico".</p>
+        </div>
+        <div class="etapa">
+          <div class="indice">02 / DECISÃO</div>
+          <h3><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M4 20 20 4M4 4h6m10 16h-6" stroke-linecap="round"/></svg>Planejador</h3>
+          <p>Filtro sobre a chave primária vai de <code>B+tree</code>. O resto varre o heap. A escolha aparece no tempo.</p>
+        </div>
+        <div class="etapa">
+          <div class="indice">03 / DADOS</div>
+          <h3><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3" stroke-linecap="round"/></svg>Heap + índice</h3>
+          <p>Linhas em <code>slotted pages</code> com endereço físico <code>página&lt;&lt;16 | slot</code>. Update e delete custam uma leitura.</p>
+        </div>
+        <div class="etapa">
+          <div class="indice">04 / ACELERADOR</div>
+          <h3><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M4 20 20 4M4 4h6m10 16h-6" stroke-linecap="round"/></svg>Índices</h3>
+          <p>Chave = <code>valor + rid</code>. Busca por igualdade vira prefixo, faixa vira varredura de folhas encadeadas.</p>
+        </div>
+        <div class="etapa">
+          <div class="indice">05 / ATOMICIDADE</div>
+          <h3><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10" stroke-linecap="round"/><path d="M17 15l2 2 3-3" stroke-linecap="round" stroke-linejoin="round"/></svg>Transação</h3>
+          <p><code>BEGIN</code> segura as páginas na memória. <code>COMMIT</code> desce para o WAL; <code>ROLLBACK</code> descarta.</p>
+        </div>
+        <div class="etapa">
+          <div class="indice">06 / DURABILIDADE</div>
+          <h3><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.4 8.3 8 9 4.6-.7 8-4 8-9V6l-8-3Z" stroke-linejoin="round"/><path d="m9 12 2 2 4-4" stroke-linecap="round" stroke-linejoin="round"/></svg>WAL + Pager</h3>
+          <p>Imagem da página no log, com marcador de COMMIT, e só depois no arquivo. No boot, o log é reaplicado.</p>
+        </div>
+      </div>
+
+      <div class="duas">
+        <div class="bloco">
+          <h3>Quem faz o quê</h3>
+          <pre class="codigo"><span class="cm"># leitura de uma linha por chave</span>
+<span class="fn">parser.py</span>       texto → AST
+<span class="fn">engine.py</span>       índice ou varredura?
+   <span class="fn">btree.py</span>     chave → rid
+   <span class="fn">heap.py</span>      rid → slot na página
+   <span class="fn">rowcodec.py</span>  bytes → tipos
+<span class="fn">pager.py</span>        CRC32 da página
+<span class="fn">wal.py</span>          commit mesmo com queda</pre>
+          <div class="nota">
+            Busca por chave é <code>O(altura)</code>: 0,17&nbsp;ms com 2.000 linhas e 0,18&nbsp;ms com 5.000.
+            Varredura sem índice custa ~4&nbsp;µs por linha — medido, não estimado.
+          </div>
+        </div>
+        <div class="bloco">
+          <h3>Gramática aceita</h3>
+          <pre class="codigo"><span class="kw">CREATE TABLE</span> [<span class="kw">IF NOT EXISTS</span>] t (
+  id <span class="kw">INT PRIMARY KEY</span>,
+  nome <span class="kw">TEXT</span>, saldo <span class="kw">REAL</span>, ativo <span class="kw">BOOL</span>);
+
+<span class="kw">INSERT INTO</span> t [(cols)] <span class="kw">VALUES</span> (...), (...);
+<span class="kw">SELECT</span> cols | * <span class="kw">FROM</span> t [<span class="kw">WHERE</span> expr]
+  [<span class="kw">ORDER BY</span> col <span class="kw">ASC</span>|<span class="kw">DESC</span>] [<span class="kw">LIMIT</span> n] [<span class="kw">OFFSET</span> m];
+<span class="kw">UPDATE</span> t <span class="kw">SET</span> col = v [<span class="kw">WHERE</span> expr];
+<span class="kw">DELETE FROM</span> t [<span class="kw">WHERE</span> expr];
+<span class="kw">DROP TABLE</span> [<span class="kw">IF EXISTS</span>] t;</pre>
+          <div class="nota">
+            Operadores: <code>= &lt;&gt; &lt; &gt; &lt;= &gt;=</code>, <code>AND</code>, <code>OR</code>, <code>NOT</code>,
+            parênteses, <code>LIKE</code>, <code>IN</code>, <code>IS [NOT] NULL</code>.
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ==================================================== DURABILIDADE -->
+  <div class="limite" id="commit">
+    <section>
+      <div class="cabecalho"><span class="num">03</span></div>
+      <h2>O commit só existe quando o log está no disco</h2>
+      <p class="descr">
+        A parte que quase todo projeto de estudo pula — e a que mais aparece em entrevista de backend.
+      </p>
+
+      <div class="duas">
+        <div class="bloco">
+          <h3>Ordem exata</h3>
+          <ol class="linha-tempo">
+            <li><h4>Altera as páginas em memória</h4><p>Heap e B+tree mudam; nada toca o disco ainda.</p></li>
+            <li><h4>Grava as imagens no WAL</h4><p>Cada página suja vira um registro com <code>CRC32</code>.</p></li>
+            <li><h4>Escreve o marcador de COMMIT</h4><p>Antes dele, o lote inteiro é invisível na recuperação.</p></li>
+            <li><h4>fsync no log</h4><p>A partir daqui a transação está garantida, mesmo se a máquina morrer.</p></li>
+            <li><h4>Checkpoint</h4><p>Copia para o arquivo do banco, <code>fsync</code>, trunca o WAL.</p></li>
+          </ol>
+          <div class="nota aviso">
+            Queda entre 3 e 4: o lote não tem marcador, é <b>descartado inteiro</b> no boot.
+            Queda entre 4 e 5: o log é reaplicado e o commit aparece. Nunca existe meio comando.
+            <code>ROLLBACK</code> nem chega aqui: descarta a memória e o disco fica no último commit.
+          </div>
+        </div>
+
+        <div class="bloco">
+          <h3>Prova, não promessa</h3>
+          <p style="font-size:12.8px;color:var(--medio);margin:0 0 12px">
+            Um processo insere em loop e é morto com <code style="font-family:var(--mono);color:#bfe9ff">SIGKILL</code>
+            seis vezes, em tempos aleatórios. A cada rodada a suíte reabre o arquivo e verifica:
+          </p>
+          <div class="selos-check">
+            <div class="selo-check"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg>nenhuma página com checksum quebrado</div>
+            <div class="selo-check"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg>nenhum id com buraco</div>
+            <div class="selo-check"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg>nenhuma linha truncada</div>
+            <div class="selo-check"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg>WAL pendente reaplicado</div>
+          </div>
+          <div class="nota">
+            Caso pior coberto: falha de disco <b>depois</b> do fsync do log. O dado sobrevive, porque o commit já aconteceu.
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ========================================================= NÚMEROS -->
+  <div class="limite" id="numeros">
+    <section>
+      <div class="cabecalho"><span class="num">04</span></div>
+      <h2>Medido contra o SQLite, sem maquiagem</h2>
+      <p class="descr">
+        2.000 linhas, um commit por linha, <code>fsync</code> ligado nos dois lados, no mesmo notebook.
+        Reproduzível com <code>python bench/bench.py 2000</code>.
+      </p>
+
+      <div class="duas">
+        <div class="bloco">
+          <h3>Comparação direta</h3>
+          <div class="bench-wrap">
+            <table class="bench">
+              <thead>
+                <tr><th>Métrica</th><th>TubarãoDB</th><th>SQLite</th><th>Razão</th></tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>busca por chave (p50)</td>
+                  <td class="num perde">0,08 ms</td>
+                  <td class="num vence">0,01 ms</td>
+                  <td class="razao">8×</td>
+                </tr>
+                <tr>
+                  <td>faixa de 50 linhas</td>
+                  <td class="num perde">1,00 ms</td>
+                  <td class="num vence">0,11 ms</td>
+                  <td class="razao">9×</td>
+                </tr>
+                <tr>
+                  <td>update em 100 linhas</td>
+                  <td class="num perde">133 ms</td>
+                  <td class="num vence">1,18 ms</td>
+                  <td class="razao">113×</td>
+                </tr>
+                <tr>
+                  <td>inserção/s (commit por linha)</td>
+                  <td class="num perde">520/s</td>
+                  <td class="num vence">900/s</td>
+                  <td class="razao">1,7×</td>
+                </tr>
+              </tbody>
+            </table>
+            <p class="regua-nota">Mesma máquina, fsync ligado dos dois lados. Inserção medida com um commit por linha
+              (<code>python bench/bench_commit.py</code>); o resto com <code>python bench/bench.py 2000</code>.
+              Valores em limão = quem ganhou a linha.</p>
+          </div>
+        </div>
+
+        <div class="bloco">
+          <h3>Como ler sem se enganar</h3>
+          <p style="font-size:12.9px;color:var(--medio);margin:0 0 12px">
+            O SQLite ganha em throughput bruto — são anos de otimização em C contra algumas semanas de Python.
+            O número que importa aqui é outro: a busca por chave <b>não degrada</b> com o tamanho da tabela,
+            porque o B+tree faz o trabalho. 0,08&nbsp;ms com 2.000 linhas e 0,09&nbsp;ms com 5.000.
+            A inserção caiu de 328 para 216 linhas/s porque agora cada escrita mantém <b>todos</b> os índices.
+          </p>
+          <pre class="codigo"><span class="cm"># saída do bench, 2000 linhas</span>
+<span class="dim">tubarao</span>  insercao 216/s   ponto p50 0,08 ms   faixa 1,00 ms
+<span class="dim">sqlite</span>   insercao 1179/s  ponto p50 0,01 ms   faixa 0,11 ms
+<span class="cm"># cobertura: 87% · testes: 201 · runtime deps: 0</span></pre>
+          <div class="nota">
+            Varredura sem índice custa ~4&nbsp;µs por linha, o preço de decodificar Python puro.
+            É por isso que índice existe — e o console mostra a diferença na prática.
+          </div>
+        </div>
+      </div>
+
+      <div class="bloco" style="margin-top:22px">
+        <h3>v0.9 — o que mudou no motor</h3>
+        <p style="font-size:12.9px;color:var(--medio);margin:0 0 14px;max-width:780px">
+          Quatro mudanças de desempenho medidas, não prometidas. Cada uma tem teste e número.
+        </p>
+        <div class="bench-wrap">
+          <table class="bench">
+            <thead>
+              <tr><th>Mudança</th><th>Antes</th><th>Agora</th><th>Ganho</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>join por igualdade (hash join)</td>
+                <td class="num perde">1.956 ms</td>
+                <td class="num vence">20,5 ms</td>
+                <td class="razao">95×</td>
+              </tr>
+              <tr>
+                <td>inserção com commit por linha</td>
+                <td class="num perde">216/s</td>
+                <td class="num vence">520/s</td>
+                <td class="razao">2,4×</td>
+              </tr>
+              <tr>
+                <td>fsync por commit</td>
+                <td class="num perde">2</td>
+                <td class="num vence">1</td>
+                <td class="razao">checkpoint<br>em lote</td>
+              </tr>
+              <tr>
+                <td>faixa larga (90% da tabela)</td>
+                <td class="perde">índice sempre</td>
+                <td class="vence">varredura</td>
+                <td class="razao">planejador<br>por custo</td>
+              </tr>
+              <tr>
+                <td>cache de páginas cheio</td>
+                <td class="perde">congelava</td>
+                <td class="vence">LRU 2.048</td>
+                <td class="razao">8 MB</td>
+              </tr>
+            </tbody>
+          </table>
+          <p class="regua-nota">Join: 1.000 × 1.000 linhas (<code>bench/bench_join.py</code>). Commit: 100 inserções,
+            um commit cada (<code>bench/bench_commit.py</code>).</p>
+        </div>
+        <p style="font-size:12.9px;color:var(--medio);margin:14px 0 0;max-width:780px">
+          Agora o motor também aceita <code>ANALYZE tabela</code> (coleta linhas, mínimo, máximo e distintos),
+          <code>EXPLAIN ANALYZE</code> (executa o plano e devolve o tempo real) e escolhe entre índice e varredura
+          por estimativa de custo, não por chute.
+        </p>
+        <div class="grade-limites" style="margin-top:16px">
+          <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Hash join.</b> Igualdade entre colunas vira tabela hash: 1.000 × 1.000 caiu de 1.956 ms para 20 ms.</div></div>
+          <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Planejador por custo.</b> <code>ANALYZE</code> guarda min, max e distintos; faixa larga vira varredura em vez de índice.</div></div>
+          <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b><code>EXPLAIN ANALYZE</code>.</b> Executa o plano e devolve o tempo real em milissegundos, não só a estimativa.</div></div>
+          <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Checkpoint em lote.</b> O commit faz fsync só no WAL; o arquivo principal é sincronizado a cada 256 commits.</div></div>
+          <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Cache LRU de páginas.</b> 2.048 páginas (8 MB); cheio, sai a usada há mais tempo em vez de parar de cachear.</div></div>
+        </div>
+      </div>
+
+      <div class="bloco" style="margin-top:22px">
+        <h3>Onde o TubarãoDB ganha — busca por substring</h3>
+        <p style="font-size:12.9px;color:var(--medio);margin:0 0 14px;max-width:760px">
+          <code>LIKE '%texto%'</code> com curinga na frente é o ponto cego de qualquer banco que só indexa prefixo:
+          o SQLite varre a tabela inteira, sempre. O TubarãoDB tem índice <b>TRIGRAM</b> (pedaços de 3 letras) e
+          <b>BIGRAM</b> (de 2) — os dois podam candidatos antes de tocar no heap. Abaixo, 8.000 linhas,
+          termo no meio do texto.
+        </p>
+        <div class="bench-wrap">
+          <table class="bench">
+            <thead>
+              <tr><th>Consulta</th><th>TubarãoDB</th><th>SQLite</th><th>Razão</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>LIKE '%termo%' — 40 linhas de resultado</td>
+                <td class="num vence">0,28 ms</td>
+                <td class="num perde">0,90 ms</td>
+                <td class="razao">3,2×</td>
+              </tr>
+              <tr>
+                <td>LIKE '%termo%' — nenhum resultado</td>
+                <td class="num vence">0,05 ms</td>
+                <td class="num perde">0,90 ms</td>
+                <td class="razao">18×</td>
+              </tr>
+              <tr>
+              </tr>
+              <tr>
+                <td>LIKE '%ou%' — 2 letras (índice BIGRAM)</td>
+                <td class="num vence">0,41 ms</td>
+                <td class="num perde">0,94 ms</td>
+                <td class="razao">2,3×</td>
+              </tr>
+            </tbody>
+          </table>
+          <p class="regua-nota">Mediana com cache quente. Reproduzível com <code>python bench/bench_trigram.py 8000</code>.
+            Ganhamos quando o índice poda; perdemos quando o custo vira decodificar linha em Python.</p>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ========================================================= LIMITES -->
+  <div class="limite" id="limites">
+    <section>
+      <div class="cabecalho"><span class="num">05</span></div>
+      <h2>Os vinte e um limites das v0.1 a v0.5 — e as quatro melhorias da v0.9</h2>
+      <p class="descr">
+        Cada item abaixo era uma linha na lista "o que ele ainda não faz". Todos foram implementados e
+        cobertos por teste — não é promessa de roadmap, é código rodando no console acima.
+        A lista de pendências continua no fim da seção, menor a cada versão.
+      </p>
+
+      <div class="bloco" style="margin-top:6px">
+        <h3>v0.1 e v0.2 — a base que já existia</h3>
+        <div class="grade-limites revelar" style="margin-top:2px">
+        <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Transação multi-comando.</b> <code>BEGIN</code>, <code>COMMIT</code> e <code>ROLLBACK</code>. O que não commitou nunca chega ao disco.</div></div>
+        <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Vários índices.</b> <code>CREATE INDEX</code> em <code>INT</code>, <code>REAL</code>, <code>TEXT</code> e <code>BOOL</code>, com opção <code>UNIQUE</code>.</div></div>
+        <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>JOIN.</b> <code>INNER</code> e <code>LEFT</code>, com <code>ON</code> comparando colunas de tabelas diferentes.</div></div>
+        <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Agregação.</b> <code>COUNT</code>, <code>SUM</code>, <code>AVG</code>, <code>MIN</code>, <code>MAX</code>, com <code>GROUP BY</code> e <code>HAVING</code>.</div></div>
+        <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b><code>LIKE</code> sem caixa.</b> <code>'ana%'</code> acha <code>Ana</code>, e prefixo literal usa índice quando existe.</div></div>
+        <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Remoção rebalanceada.</b> B+tree faz borrow e merge: a árvore não vira lista esparsa depois de muitos <code>DELETE</code>.</div></div>
+      </div>
+      </div>
+
+      <div class="bloco" style="margin-top:6px">
+        <h3>v0.3 — os quatro que ainda faltavam</h3>
+        <div class="grade-limites revelar" style="margin-top:2px">
+          <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Subconsulta e UNION.</b> <code>IN (SELECT ...)</code>, <code>EXISTS</code>, subconsulta escalar e <code>UNION [ALL]</code>.</div></div>
+          <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>ALTER TABLE.</b> <code>ADD COLUMN ... DEFAULT</code>, <code>DROP COLUMN</code> e <code>RENAME</code> de tabela e coluna.</div></div>
+          <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>EXPLAIN e chave estrangeira.</b> Plano por passo e <code>FOREIGN KEY</code> que barra órfão e <code>DELETE</code> do pai.</div></div>
+          <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Leitores concorrentes.</b> Trava compartilhada: vários leitores ao mesmo tempo, um escritor.</div></div>
+        </div>
+      </div>
+
+      <div class="bloco" style="margin-top:14px">
+        <h3>v0.4 — a lista curta virou histórico</h3>
+        <div class="grade-limites revelar" style="margin-top:2px">
+          <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Catálogo em várias páginas.</b> O JSON encadeia em N páginas; 300 tabelas cabem sem estourar 4&nbsp;KB.</div></div>
+          <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Funções de janela.</b> <code>ROW_NUMBER</code>, <code>RANK</code>, <code>DENSE_RANK</code>, <code>LAG</code>, <code>LEAD</code> e agregados com <code>OVER (PARTITION BY ... ORDER BY ...)</code>.</div></div>
+          <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b><code>LIKE '%algo%'</code> com índice.</b> <code>USING TRIGRAM</code> poda por 3 letras e <code>USING BIGRAM</code> por 2 — os dois casos de busca no meio do texto.</div></div>
+          <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Snapshot e VACUUM.</b> <code>BEGIN SNAPSHOT</code> congela a leitura; <code>VACUUM</code> reescreve o arquivo e devolve página morta.</div></div>
+        </div>
+      </div>
+
+      <div class="bloco" style="margin-top:14px">
+        <h3>v0.5 — pendências viraram detalhes de implementação</h3>
+        <div class="grade-limites revelar" style="margin-top:2px">
+          <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Free list.</b> <code>DROP TABLE</code> e <code>DROP INDEX</code> devolvem página; a próxima alocação usa ela antes de crescer o arquivo.</div></div>
+          <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>ALTER incremental.</b> <code>ADD COLUMN</code> e <code>RENAME</code> só mexem no catálogo; <code>DROP COLUMN</code> é lógico até o <code>VACUUM</code>.</div></div>
+          <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Snapshot sem bloqueio.</b> O retrato é tirado por LSN: escritor segue trabalhando enquanto a sessão lê o retrato.</div></div>
+          <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Scan mais rápido.</b> <code>COUNT(*)</code> não decodifica linha (19&nbsp;ms → 2&nbsp;ms) e <code>SELECT *</code> sem filtro tem caminho direto.</div></div>
+        </div>
+      </div>
+
+      <div class="bloco" style="margin-top:14px">
+        <h3>v0.6 — os últimos três viraram detalhe</h3>
+        <div class="grade-limites revelar" style="margin-top:2px">
+          <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b><code>DROP COLUMN</code> apaga os bytes na hora.</b> A tabela é regravada sem a coluna, as páginas velhas voltam pra free list e o arquivo é compactado — não fica esperando <code>VACUUM</code>.</div></div>
+          <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Snapshot comprimido.</b> As páginas congeladas vão pra RAM em zlib: 300&nbsp;KB de arquivo viram 47&nbsp;KB de retrato.</div></div>
+          <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Decode mais enxuto.</b> <code>struct.Struct</code> pré-compilado e laço sem função por valor: 2.000 linhas em ≈ 12&nbsp;ms.</div></div>
+        </div>
+      </div>
+
+      <div class="bloco" style="margin-top:14px">
+        <h3>Decisões e limites que eu assumo — sem maquiagem</h3>
+        <div class="grade-limites" style="grid-template-columns:1fr 1fr;margin-top:2px">
+          <div class="limite-card"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 8v5M12 17h.01" stroke-linecap="round"/><circle cx="12" cy="12" r="9"/></svg><div><b>Sem MVCC por versão — decisão de desenho.</b> Um escritor por arquivo; para leitor, retrato por LSN já entrega a mesma isolação. Versão por linha só paga quando há escritores concorrentes.        <p class="descr" style="margin:8px 0 10px">Nada aqui é tarefa pendente: é escolha de projeto com o custo medido, e o motivo escrito do lado.</p>
+</div></div>
+          <div class="limite-card"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 8v5M12 17h.01" stroke-linecap="round"/><circle cx="12" cy="12" r="9"/></svg><div>Varredura de 2.000 linhas ≈ 12&nbsp;ms: decode em Python, não o desenho do banco.</div></div>
+          <div class="limite-card"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 8v5M12 17h.01" stroke-linecap="round"/><circle cx="12" cy="12" r="9"/></svg><div>Snapshot desiste se o banco mudar 8 vezes durante a cópia (proteção contra retrato rasgado).</div></div>
+          <div class="limite-card"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 8v5M12 17h.01" stroke-linecap="round"/><circle cx="12" cy="12" r="9"/></svg><div>Sem índice composto e sem index-only scan: o planejador escolhe entre um índice simples e a varredura — nada de ler a resposta só do índice.</div></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+
+    <section id="rodar">
+      <div class="cabecalho"><span class="num">22</span></div>
+      <h2>Rodar em 30 segundos</h2>
+      <p class="descr">
+        Sem <code>pip install</code>, sem Docker, sem conta. Só Python 3.10 ou mais novo — a stdlib faz o resto.
+      </p>
+
+      <div class="duas">
+        <div class="bloco">
+          <h3>Subir o motor</h3>
+          <pre><code>git clone https://github.com/ManowTheusZica/tubaraodb
+cd tubaraodb
+python -m tubaraodb.server demo.db --porta 8000
+# abra http://localhost:8000</code></pre>
+          <p class="descr" style="font-size:12.4px;margin:10px 0 0">
+            O mesmo processo serve esta página e responde o console em <code>POST /sql</code>.
+          </p>
+        </div>
+
+        <div class="bloco">
+          <h3>Conferir que está de pé</h3>
+          <pre><code>python -m pytest -q          # 201 testes
+python bench/bench.py 2000   # o comparativo com o sqlite3
+python bench/bench_join.py   # hash join contra nested loop</code></pre>
+          <p class="descr" style="font-size:12.4px;margin:10px 0 0">
+            Nenhum teste depende de rede. O benchmark roda os dois motores na mesma máquina.
+          </p>
+        </div>
+      </div>
+
+      <div class="nota" style="margin-top:16px">
+        Quer só brincar de SQL sem instalar nada? O console acima já está ligado neste servidor.
+        Se você abriu esta página por um link estático (GitHub Pages), o console avisa quando o motor não está por perto.
+      </div>
+    </section>
+  </main>
+
+<footer>
+  <div class="limite rodape-final">
+    <div>TubarãoDB 0.9.0 · motor, parser e WAL próprios · MIT</div>
+    <div class="links">
+      <a href="https://github.com/ManowTheusZica/tubaraodb" target="_blank" rel="noopener">GitHub</a>
+      <a href="#console">Console</a>
+      <a href="#topo">Topo</a>
+    </div>
+  </div>
+</footer>
+
+<div class="toast" id="toast" aria-live="polite"></div>
+
+<div class="paleta" id="paleta" role="dialog" aria-modal="true" aria-label="Exemplos e histórico">
+  <div class="paleta-caixa">
+    <input id="paleta-busca" type="text" placeholder="Buscar exemplo ou consulta antiga…" aria-label="Buscar" autocomplete="off" spellcheck="false">
+    <ul id="paleta-lista" role="listbox" aria-label="Resultados"></ul>
+    <div class="paleta-pe"><kbd>↑</kbd><kbd>↓</kbd> navegar · <kbd>Enter</kbd> aplicar · <kbd>Esc</kbd> fechar</div>
+  </div>
+</div>
+
+<script src="config.js"></script>
+<script>
+(function(){
+  "use strict";
+
+  var $ = function(id){ return document.getElementById(id); };
+  var editor = $('editor'), realce = $('realce'), gutter = $('gutter');
+  var resultado = $('resultado'), botao = $('executar');
+  var ultimoResultado = null, abaAtual = 'tabela';
+
+  var PALAVRAS = ['SELECT','FROM','WHERE','ORDER','BY','LIMIT','OFFSET','ASC','DESC','INSERT','INTO',
+    'VALUES','UPDATE','SET','DELETE','CREATE','TABLE','DROP','PRIMARY','KEY','AND','OR','NOT','NULL',
+    'IS','LIKE','IN','TRUE','FALSE','IF','EXISTS','INT','INTEGER','TEXT','REAL','FLOAT','BOOL','BOOLEAN','VARCHAR'];
+
+  function escapar(texto){
+    return texto.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  function pintar(texto){
+    var saida = '', i = 0, n = texto.length;
+    while (i < n){
+      var c = texto[i];
+      if (c === '-' && texto[i+1] === '-'){
+        var fim = texto.indexOf('\n', i);
+        if (fim === -1) fim = n;
+        saida += '<span class="c">' + escapar(texto.slice(i, fim)) + '</span>';
+        i = fim;
+        continue;
+      }
+      if (c === "'"){
+        var j = i + 1;
+        while (j < n){
+          if (texto[j] === "'"){
+            if (texto[j+1] === "'"){ j += 2; continue; }
+            j += 1; break;
+          }
+          j += 1;
+        }
+        saida += '<span class="s">' + escapar(texto.slice(i, j)) + '</span>';
+        i = j;
+        continue;
+      }
+      if (c >= '0' && c <= '9'){
+        var k = i;
+        while (k < n && /[0-9.]/.test(texto[k])) k += 1;
+        saida += '<span class="n">' + escapar(texto.slice(i, k)) + '</span>';
+        i = k;
+        continue;
+      }
+      if (/[A-Za-z_]/.test(c)){
+        var m = i;
+        while (m < n && /[A-Za-z0-9_]/.test(texto[m])) m += 1;
+        var palavra = texto.slice(i, m);
+        saida += (PALAVRAS.indexOf(palavra.toUpperCase()) !== -1)
+          ? '<span class="k">' + escapar(palavra) + '</span>'
+          : escapar(palavra);
+        i = m;
+        continue;
+      }
+      saida += escapar(c);
+      i += 1;
+    }
+    return saida;
+  }
+
+  function atualizarRealce(){
+    var texto = editor.value;
+    realce.innerHTML = pintar(texto) + '\n';
+    var totalLinhas = texto.split('\n').length;
+    var numeros = [];
+    for (var i = 1; i <= Math.max(totalLinhas, 1); i += 1) numeros.push(i);
+    gutter.textContent = numeros.join('\n');
+    sincronizarRolagem();
+  }
+
+  function sincronizarRolagem(){
+    realce.scrollTop = editor.scrollTop;
+    realce.scrollLeft = editor.scrollLeft;
+    gutter.scrollTop = editor.scrollTop;
+  }
+
+  editor.addEventListener('input', atualizarRealce);
+  editor.addEventListener('scroll', sincronizarRolagem);
+  editor.addEventListener('keydown', function(evento){
+    if (evento.key === 'Tab'){
+      evento.preventDefault();
+      var inicio = editor.selectionStart, fim = editor.selectionEnd;
+      editor.setRangeText('  ', inicio, fim, 'end');
+      atualizarRealce();
+      return;
+    }
+    if ((evento.ctrlKey || evento.metaKey) && evento.key === 'Enter'){
+      evento.preventDefault();
+      executar();
+    }
+  });
+
+  function toast(mensagem, falha){
+    var caixa = document.createElement('div');
+    if (falha) caixa.className = 'falha';
+    caixa.textContent = mensagem;
+    $('toast').appendChild(caixa);
+    setTimeout(function(){ caixa.remove(); }, 2600);
+  }
+
+
+  /* ------------------------------------------------ rascunho e histórico */
+  var CHAVE_RASCUNHO = 'tubarao.rascunho.v1';
+  var CHAVE_HIST = 'tubarao.historico.v1';
+  var SQL_PADRAO = '';
+  var historico = [];
+  var indiceHistorico = -1;
+  var paletaModo = 'exemplos';
+  var paletaItens = [];
+  var paletaSel = 0;
+
+  function lerChave(chave, padrao){
+    try { var bruto = localStorage.getItem(chave); return bruto ? JSON.parse(bruto) : padrao; }
+    catch (e) { return padrao; }
+  }
+  function gravarChave(chave, valor){
+    try { localStorage.setItem(chave, JSON.stringify(valor)); } catch (e) {}
+  }
+
+  function dicaErro(mensagem){
+    var m = String(mensagem || '');
+    if (/no such table/i.test(m)) return 'Essa tabela não existe — confira o nome no painel Schema.';
+    if (/no such column/i.test(m)) return 'Essa coluna não existe na tabela — confira o schema.';
+    if (/syntax|inesperado|esperado|token|parse/i.test(m)) return 'O parser parou num ponto inesperado: confira vírgulas, parênteses e palavras-chave.';
+    if (/UNIQUE|duplicad/i.test(m)) return 'Chave repetida: já existe linha com esse valor.';
+    if (/estrangeira|foreign/i.test(m)) return 'Chave estrangeira: o valor referenciado não existe na tabela pai.';
+    if (/trava|lock|bloquead/i.test(m)) return 'Outro processo está escrevendo neste arquivo agora.';
+    return '';
+  }
+
+  function registrarHistorico(sql, info){
+    historico = historico.filter(function(item){ return item.sql !== sql; });
+    historico.unshift({sql: sql, ms: info.ms || 0, erro: !!info.erro});
+    historico = historico.slice(0, 30);
+    gravarChave(CHAVE_HIST, historico);
+    indiceHistorico = -1;
+  }
+
+  function aplicarSql(sql){
+    editor.value = sql;
+    ajustarQuebra();
+    atualizarRealce();
+    gravarChave(CHAVE_RASCUNHO, sql);
+    editor.focus();
+  }
+
+  /* --------------------------------------------------------- paleta Ctrl+K */
+  var EXEMPLOS_EXTRA = [
+    {rotulo: 'pedidos', titulo: "SELECT * FROM pedidos"},
+    {rotulo: 'contagem', titulo: "SELECT COUNT(*) AS q FROM itens"},
+    {rotulo: 'indice', titulo: "CREATE INDEX ix_pago ON itens (pago)"},
+    {rotulo: 'alter', titulo: "ALTER TABLE itens ADD COLUMN obs TEXT DEFAULT 'sem obs'"},
+    {rotulo: 'drop coluna', titulo: "ALTER TABLE itens DROP COLUMN obs"},
+    {rotulo: 'vacuum', titulo: "VACUUM"},
+    {rotulo: 'snapshot', titulo: "BEGIN SNAPSHOT"},
+    {rotulo: 'trigram', titulo: "CREATE INDEX ix_nome_tri ON pedidos USING TRIGRAM (cliente)"},
+    {rotulo: 'like no meio', titulo: "SELECT * FROM pedidos WHERE cliente LIKE '%an%'"},
+    {rotulo: 'explain', titulo: "EXPLAIN SELECT * FROM itens WHERE pedido_id = 1"},
+    {rotulo: 'janela', titulo: "SELECT id, valor, ROW_NUMBER() OVER (ORDER BY valor DESC) AS pos FROM itens"},
+    {rotulo: 'rollback', titulo: "BEGIN; DELETE FROM itens; ROLLBACK;"}
+  ];
+
+  function exemplos(){
+    var lista = [];
+    var chips = document.querySelectorAll('.chip[data-sql]');
+    for (var i = 0; i < chips.length; i++){
+      lista.push({rotulo: chips[i].textContent.trim(), titulo: chips[i].getAttribute('data-sql')});
+    }
+    return lista.concat(EXEMPLOS_EXTRA);
+  }
+
+  function abrirPaleta(modo){
+    paletaModo = modo || 'exemplos';
+    $('paleta').classList.add('aberta');
+    $('paleta-busca').value = '';
+    montarPaleta('');
+    setTimeout(function(){ $('paleta-busca').focus(); }, 30);
+  }
+  function fecharPaleta(){ $('paleta').classList.remove('aberta'); }
+
+  function montarPaleta(filtro){
+    var base = paletaModo === 'historico'
+      ? historico.map(function(item){
+          return {rotulo: item.erro ? 'falhou' : (item.ms ? item.ms.toFixed(1) + ' ms' : 'ok'), titulo: item.sql};
+        })
+      : exemplos();
+    var alvo = String(filtro || '').trim().toLowerCase();
+    itensVisiveis = base.filter(function(item){
+      if (!alvo) return true;
+      return item.titulo.toLowerCase().indexOf(alvo) !== -1
+        || String(item.rotulo || '').toLowerCase().indexOf(alvo) !== -1;
+    });
+    paletaSel = 0;
+    desenharPaleta(itensVisiveis);
+  }
+
+  function desenharPaleta(itens){
+    var lista = $('paleta-lista');
+    lista.innerHTML = '';
+    if (!itens.length){
+      var vazio = document.createElement('li');
+      vazio.textContent = paletaModo === 'historico' ? 'nenhuma consulta ainda' : 'nada encontrado';
+      vazio.style.color = 'var(--fraco)';
+      lista.appendChild(vazio);
+      return;
+    }
+    itens.forEach(function(item, indice){
+      var li = document.createElement('li');
+      li.setAttribute('role', 'option');
+      if (indice === paletaSel) li.className = 'sel';
+      var titulo = document.createElement('b');
+      titulo.textContent = item.titulo.replace(/\s+/g, ' ').slice(0, 96);
+      var etiqueta = document.createElement('span');
+      etiqueta.textContent = item.rotulo || '';
+      li.appendChild(titulo);
+      li.appendChild(etiqueta);
+      li.addEventListener('mousedown', function(evento){
+        evento.preventDefault();
+        aplicarSql(item.titulo);
+        fecharPaleta();
+        toast('consulta aplicada no editor');
+      });
+      lista.appendChild(li);
+    });
+  }
+
+  var itensVisiveis = [];
+
+  function navegarPaleta(passo){
+    if (!itensVisiveis.length) return;
+    paletaSel = (paletaSel + passo + itensVisiveis.length) % itensVisiveis.length;
+    var filhos = $('paleta-lista').children;
+    for (var i = 0; i < filhos.length; i++){
+      filhos[i].className = (i === paletaSel) ? 'sel' : '';
+    }
+    if (filhos[paletaSel] && filhos[paletaSel].scrollIntoView){
+      filhos[paletaSel].scrollIntoView({block: 'nearest'});
+    }
+  }
+
+  /* ----------------------------------------------- link compartilhável */
+  function codificarSql(sql){
+    return btoa(unescape(encodeURIComponent(sql))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function decodificarSql(texto){
+    var limpo = texto.replace(/-/g, '+').replace(/_/g, '/');
+    return decodeURIComponent(escape(atob(limpo)));
+  }
+
+  function bytes(n){
+    if (n === undefined || n === null) return '—';
+    if (n < 1024) return n + ' B';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(0) + ' KB';
+    return (n / 1024 / 1024).toFixed(1) + ' MB';
+  }
+
+  function celula(valor){
+    var td = document.createElement('td');
+    if (valor === null || valor === undefined){
+      td.textContent = 'NULL'; td.className = 'nulo';
+    } else if (typeof valor === 'boolean'){
+      td.textContent = valor ? 'true' : 'false';
+    } else {
+      td.textContent = String(valor);
+      if (typeof valor === 'number') td.className = 'num';
+    }
+    return td;
+  }
+
+  function tabelaDe(colunas, linhas){
+    var tabela = document.createElement('table');
+    var thead = document.createElement('thead');
+    var tr = document.createElement('tr');
+    colunas.forEach(function(c){
+      var th = document.createElement('th');
+      th.textContent = c;
+      tr.appendChild(th);
+    });
+    thead.appendChild(tr);
+    tabela.appendChild(thead);
+    var tbody = document.createElement('tbody');
+    linhas.forEach(function(linha){
+      var linhaEl = document.createElement('tr');
+      colunas.forEach(function(c){ linhaEl.appendChild(celula(linha[c])); });
+      tbody.appendChild(linhaEl);
+    });
+    tabela.appendChild(tbody);
+    return tabela;
+  }
+
+  function renderizar(){
+    if (!ultimoResultado) return;
+    var dados = ultimoResultado;
+    resultado.innerHTML = '';
+
+    if (dados.erro){
+      var caixa = document.createElement('div');
+      caixa.className = 'erro';
+      caixa.textContent = dados.erro;
+      resultado.appendChild(caixa);
+      var dica = dicaErro(dados.erro);
+      if (dica){
+        var ajuda = document.createElement('div');
+        ajuda.className = 'vazio sem-linha';
+        ajuda.style.paddingTop = '10px';
+        ajuda.textContent = 'Dica: ' + dica;
+        resultado.appendChild(ajuda);
+      }
+      return;
+    }
+    if (!dados.colunas || !dados.colunas.length){
+      var vazio = document.createElement('div');
+      vazio.className = 'vazio';
+      vazio.innerHTML = '<span class="ok">✓</span> ' + escapar(dados.mensagem || 'comando executado');
+      resultado.appendChild(vazio);
+      return;
+    }
+    if (abaAtual === 'json'){
+      var pre = document.createElement('pre');
+      pre.className = 'json';
+      pre.textContent = JSON.stringify(dados.linhas, null, 2);
+      resultado.appendChild(pre);
+    } else if (!dados.linhas || !dados.linhas.length){
+      var nada = document.createElement('div');
+      nada.className = 'vazio sem-linha';
+      nada.textContent = 'A consulta rodou e não devolveu linha nenhuma — o filtro não pegou nada.';
+      resultado.appendChild(nada);
+      return;
+    } else {
+      resultado.appendChild(tabelaDe(dados.colunas, dados.linhas));
+      var rodape = document.createElement('div');
+      rodape.className = 'rodape-tabela';
+      var esquerda = document.createElement('span');
+      esquerda.textContent = dados.linhas.length + (dados.linhas.length === 1 ? ' linha' : ' linhas')
+        + ' · ' + dados.colunas.length + (dados.colunas.length === 1 ? ' coluna' : ' colunas');
+      var direita = document.createElement('span');
+      direita.textContent = dados.ms ? dados.ms.toFixed(2) + ' ms' : '';
+      rodape.appendChild(esquerda);
+      rodape.appendChild(direita);
+      resultado.appendChild(rodape);
+    }
+  }
+
+  function atualizarFaixa(dados){
+    $('tempo').textContent = (dados.ms !== undefined) ? dados.ms.toFixed(2) + ' ms' : '—';
+    $('linhas').textContent = dados.linhas ? dados.linhas.length : (dados.afetadas || 0);
+    $('comandos').textContent = dados.comandos || 1;
+  }
+
+  var API = (typeof window.TUBARAO_API === 'string') ? window.TUBARAO_API : '';
+
+  function conferirMotor(){
+    fetch(API + '/', {method: 'GET', cache: 'no-store'}).then(function(r){
+      document.body.classList.toggle('sem-motor', !r.ok);
+    }).catch(function(){
+      document.body.classList.add('sem-motor');
+    });
+  }
+
+  function executar(){
+    var sql = editor.value.trim();
+    if (!sql){ toast('escreva algum SQL primeiro', true); return; }
+
+    botao.disabled = true;
+    botao.innerHTML = '<span class="giro"></span>Executando';
+
+    fetch(((typeof window.TUBARAO_API === 'string') ? window.TUBARAO_API : '') + '/sql', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({sql: sql})
+    }).then(function(resposta){
+      return resposta.json().then(function(corpo){ return {ok: resposta.ok, status: resposta.status, corpo: corpo}; });
+    }).then(function(pacote){
+      var corpo = pacote.corpo || {};
+      if (!pacote.ok || corpo.erro){
+        registrarHistorico(sql, {erro: true});
+        ultimoResultado = {erro: corpo.erro || ('HTTP ' + pacote.status)};
+        renderizar();
+        $('tempo').textContent = '—'; $('linhas').textContent = '—';
+        toast('erro no SQL', true);
+        return;
+      }
+      registrarHistorico(sql, {ms: corpo.ms || 0});
+      ultimoResultado = {
+        colunas: corpo.columns || [],
+        linhas: corpo.rows || [],
+        afetadas: corpo.rows_affected || 0,
+        mensagem: corpo.message || '',
+        ms: corpo.ms || 0,
+        comandos: corpo.executed || 1
+      };
+      renderizar();
+      atualizarFaixa(ultimoResultado);
+      resultado.classList.remove('pipoca');
+      void resultado.offsetWidth;
+      resultado.classList.add('pipoca');
+      if (!corpo.columns || !corpo.columns.length) toast(corpo.message || 'ok');
+      carregarSchema();
+    }).catch(function(erro){
+      ultimoResultado = {erro: 'falha de rede: ' + erro};
+      renderizar();
+      toast('sem conexão com o motor', true);
+    }).then(function(){
+      botao.disabled = false;
+      botao.textContent = 'Executar ⏎';
+      atualizarMetricas();
+    });
+  }
+
+  function csv(){
+    if (!ultimoResultado || !ultimoResultado.colunas || !ultimoResultado.colunas.length) return '';
+    var linhas = [ultimoResultado.colunas.join(';')];
+    ultimoResultado.linhas.forEach(function(linha){
+      linhas.push(ultimoResultado.colunas.map(function(c){
+        var v = linha[c];
+        if (v === null || v === undefined) return '';
+        var texto = String(v).replace(/"/g, '""');
+        return /[;\n"]/.test(texto) ? '"' + texto + '"' : texto;
+      }).join(';'));
+    });
+    return linhas.join('\n');
+  }
+
+  function copiarTexto(texto, mensagem){
+    if (navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(texto).then(function(){ toast(mensagem); }, function(){ toast('não deu para copiar', true); });
+      return;
+    }
+    var area = document.createElement('textarea');
+    area.value = texto;
+    document.body.appendChild(area);
+    area.select();
+    try { document.execCommand('copy'); toast(mensagem); } catch (e) { toast('não deu para copiar', true); }
+    area.remove();
+  }
+
+  function atualizarMetricas(){
+    return fetch('/stats').then(function(r){ return r.json(); }).then(function(dados){
+      $('ponto-status').classList.remove('off');
+      var tabelas = Object.keys(dados.tabelas || {}).length;
+      var rotuloTabela = tabelas === 1 ? 'tabela' : 'tabelas';
+      $('texto-status').textContent = 'online · ' + tabelas + ' ' + rotuloTabela;
+      $('paginas').textContent = dados.paginas;
+      $('tamanho').textContent = bytes(dados.bytes);
+      $('wal').textContent = bytes(dados.wal_bytes);
+      $('pe-paginas').textContent = dados.paginas;
+      $('pe-arquivo').textContent = bytes(dados.bytes);
+      $('pe-wal').textContent = bytes(dados.wal_bytes);
+    }).catch(function(){
+      $('ponto-status').classList.add('off');
+      $('texto-status').textContent = 'offline';
+    });
+  }
+
+  function carregarSchema(){
+    return fetch('/schema').then(function(r){ return r.json(); }).then(function(dados){
+      var alvo = $('schema');
+      var tabelas = dados.tabelas || {};
+      var nomes = Object.keys(tabelas);
+      alvo.innerHTML = '';
+      if (!nomes.length){
+        alvo.innerHTML = '<div class="schema-vazio">nenhuma tabela ainda.<br>Rode o CREATE TABLE.</div>';
+        return;
+      }
+      nomes.forEach(function(nome){
+        var info = tabelas[nome];
+        var item = document.createElement('div');
+        item.className = 'tabela-item';
+
+        var cabecalho = document.createElement('div');
+        cabecalho.className = 'nome';
+        cabecalho.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10"/></svg>';
+        var rotulo = document.createElement('span');
+        rotulo.textContent = nome;
+        var qtd = document.createElement('span');
+        qtd.className = 'qtd';
+        qtd.textContent = info.linhas + ' linhas';
+        cabecalho.appendChild(rotulo);
+        cabecalho.appendChild(qtd);
+        item.appendChild(cabecalho);
+
+        var lista = document.createElement('ul');
+        (info.colunas || []).forEach(function(coluna){
+          var li = document.createElement('li');
+          var b = document.createElement('b'); b.textContent = coluna.nome;
+          var i = document.createElement('i');
+          i.textContent = (coluna.pk ? 'PK · ' : '') + (coluna.tipo_bruto || '');
+          li.appendChild(b); li.appendChild(i);
+          lista.appendChild(li);
+        });
+        var indices = info.indices || [];
+        if (indices.length){
+          var faixa = document.createElement('div');
+          faixa.style.cssText = 'display:flex;flex-wrap:wrap;gap:4px;padding:4px 0 0 19px';
+          indices.forEach(function(indice){
+            var selo = document.createElement('span');
+            selo.style.cssText = 'font-family:var(--mono);font-size:9.6px;color:#a78bfa;border:1px solid rgba(167,139,250,.3);background:rgba(167,139,250,.07);border-radius:4px;padding:1px 4px';
+            selo.textContent = indice.nome.replace(/^ix_|^pk_/, '') + (indice.unico ? ' · unico' : '');
+            faixa.appendChild(selo);
+          });
+          item.appendChild(faixa);
+        }
+
+        item.appendChild(lista);
+
+        cabecalho.addEventListener('click', function(){
+          var ordem = info.pk ? ' ORDER BY ' + info.pk : '';
+          editor.value = 'SELECT * FROM ' + nome + ordem + ' LIMIT 50;';
+          atualizarRealce();
+          editor.focus();
+          toast('consulta montada para ' + nome);
+        });
+
+        alvo.appendChild(item);
+      });
+    }).catch(function(){
+      $('schema').innerHTML = '<div class="schema-vazio">schema indisponível</div>';
+    });
+  }
+
+  botao.addEventListener('click', executar);
+
+  $('limpar').addEventListener('click', function(){
+    editor.value = '';
+    atualizarRealce();
+    editor.focus();
+    ultimoResultado = null;
+    resultado.innerHTML = '<div class="vazio">Editor limpo. <kbd>Ctrl</kbd> + <kbd>Enter</kbd> para rodar.</div>';
+    ['tempo','linhas','comandos'].forEach(function(id){ $(id).textContent = '—'; });
+    toast('editor limpo');
+  });
+
+  $('copiar').addEventListener('click', function(){
+    if (!ultimoResultado){ toast('nada para copiar', true); return; }
+    if (ultimoResultado.erro){ copiarTexto(ultimoResultado.erro, 'erro copiado'); return; }
+    if (abaAtual === 'json'){
+      copiarTexto(JSON.stringify(ultimoResultado.linhas, null, 2), 'JSON copiado');
+    } else {
+      copiarTexto(csv(), 'resultado copiado (CSV)');
+    }
+  });
+
+  $('baixar').addEventListener('click', function(){
+    var texto = csv();
+    if (!texto){ toast('nada para exportar', true); return; }
+    var blob = new Blob([texto], {type: 'text/csv;charset=utf-8'});
+    var link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = 'tubarao-resultado.csv';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    toast('CSV baixado');
+  });
+
+  Array.prototype.forEach.call(document.querySelectorAll('.aba'), function(aba){
+    aba.addEventListener('click', function(){
+      Array.prototype.forEach.call(document.querySelectorAll('.aba'), function(outra){
+        outra.classList.remove('ativa');
+        outra.setAttribute('aria-selected', 'false');
+      });
+      aba.classList.add('ativa');
+      aba.setAttribute('aria-selected', 'true');
+      abaAtual = aba.getAttribute('data-aba');
+      renderizar();
+    });
+  });
+
+  Array.prototype.forEach.call(document.querySelectorAll('.chip'), function(chip){
+    chip.addEventListener('click', function(){
+      editor.value = chip.getAttribute('data-sql');
+      atualizarRealce();
+      editor.focus();
+    });
+  });
+
+  $('recarregar-schema').addEventListener('click', function(){
+    carregarSchema();
+    toast('schema atualizado');
+  });
+
+  var menuBtn = $('menu-btn'), nav = $('nav');
+  menuBtn.addEventListener('click', function(){
+    var aberto = nav.classList.toggle('aberto');
+    menuBtn.setAttribute('aria-expanded', aberto ? 'true' : 'false');
+  });
+  Array.prototype.forEach.call(nav.querySelectorAll('a'), function(link){
+    link.addEventListener('click', function(){ nav.classList.remove('aberto'); });
+  });
+
+  var progresso = $('progresso');
+  var secoes = ['console','como-funciona','commit','numeros','limites'].map(function(id){ return $(id); });
+  function aoRolar(){
+    var altura = document.documentElement.scrollHeight - window.innerHeight;
+    progresso.style.width = (altura > 0 ? (window.scrollY / altura) * 100 : 0) + '%';
+    var referencia = window.scrollY + window.innerHeight * 0.35;
+    var atual = null;
+    secoes.forEach(function(secao){ if (secao && secao.offsetTop <= referencia) atual = secao.id; });
+    Array.prototype.forEach.call(nav.querySelectorAll('a'), function(link){
+      link.classList.toggle('ativo', link.getAttribute('href') === '#' + atual);
+    });
+  }
+  window.addEventListener('scroll', aoRolar, {passive: true});
+  aoRolar();
+
+  Array.prototype.forEach.call(document.querySelectorAll('[data-contar]'), function(el){
+    var alvo = parseInt(el.getAttribute('data-contar'), 10) || 0;
+    var sufixo = el.getAttribute('data-sufixo') || '';
+    var inicio = null;
+    function passo(agora){
+      if (!inicio) inicio = agora;
+      var p = Math.min((agora - inicio) / 850, 1);
+      el.textContent = Math.round(alvo * (1 - Math.pow(1 - p, 3))) + sufixo;
+      if (p < 1) requestAnimationFrame(passo);
+    }
+    requestAnimationFrame(passo);
+    // rede de seguranca: com aba em segundo plano o rAF pode nao rodar e o numero fica em zero
+    setTimeout(function(){ el.textContent = alvo + sufixo; }, 950);
+  });
+
+  var barras = document.querySelectorAll('.medidor i[data-largura]');
+  if ('IntersectionObserver' in window){
+    var obsBarras = new IntersectionObserver(function(entradas){
+      entradas.forEach(function(entrada){
+        if (entrada.isIntersecting){
+          var alvo = entrada.target;
+          alvo.style.width = (alvo.getAttribute('data-largura') || 0) + '%';
+          obsBarras.unobserve(alvo);
+        }
+      });
+    }, {threshold: 0.3});
+    Array.prototype.forEach.call(barras, function(b){ obsBarras.observe(b); });
+  } else {
+    Array.prototype.forEach.call(barras, function(b){ b.style.width = (b.getAttribute('data-largura') || 0) + '%'; });
+  }
+
+  if ('IntersectionObserver' in window){
+    var obs = new IntersectionObserver(function(entradas){
+      entradas.forEach(function(entrada){
+        if (entrada.isIntersecting){
+          entrada.target.classList.add('visivel');
+          obs.unobserve(entrada.target);
+        }
+      });
+    }, {threshold: 0.12});
+    Array.prototype.forEach.call(document.querySelectorAll('.revelar'), function(el){ obs.observe(el); });
+  } else {
+    Array.prototype.forEach.call(document.querySelectorAll('.revelar'), function(el){ el.classList.add('visivel'); });
+  }
+
+  function ajustarQuebra(){
+    var modo = window.innerWidth <= 700 ? 'soft' : 'off';
+    if (editor.getAttribute('wrap') !== modo){ editor.setAttribute('wrap', modo); }
+  }
+  ajustarQuebra();
+  window.addEventListener('resize', function(){ ajustarQuebra(); atualizarRealce(); });
+
+  SQL_PADRAO = editor.value;
+  historico = lerChave(CHAVE_HIST, []);
+  if (!Array.isArray(historico)) historico = [];
+
+  var rascunho = lerChave(CHAVE_RASCUNHO, '');
+  if (rascunho && rascunho !== SQL_PADRAO) editor.value = rascunho;
+
+  if (/^#sql=/.test(location.hash)){
+    try {
+      var doLink = decodificarSql(location.hash.slice(5));
+      if (doLink){ editor.value = doLink; toast('consulta carregada do link'); }
+    } catch (e) {}
+  }
+
+  var timerRascunho = null;
+  editor.addEventListener('input', function(){
+    clearTimeout(timerRascunho);
+    timerRascunho = setTimeout(function(){ gravarChave(CHAVE_RASCUNHO, editor.value); }, 500);
+  });
+
+  $('compartilhar').addEventListener('click', function(){
+    var url = location.href.split('#')[0] + '#sql=' + codificarSql(editor.value);
+    copiarTexto(url, 'link com a consulta copiado');
+  });
+  $('historico-btn').addEventListener('click', function(){
+    abrirPaleta(historico.length ? 'historico' : 'exemplos');
+  });
+  $('paleta-busca').addEventListener('input', function(){ montarPaleta(this.value); });
+  $('paleta-busca').addEventListener('keydown', function(evento){
+    if (evento.key === 'ArrowDown'){ evento.preventDefault(); navegarPaleta(1); }
+    else if (evento.key === 'ArrowUp'){ evento.preventDefault(); navegarPaleta(-1); }
+    else if (evento.key === 'Enter'){
+      evento.preventDefault();
+      var escolhido = itensVisiveis[paletaSel];
+      if (escolhido){ aplicarSql(escolhido.titulo); fecharPaleta(); }
+    }
+    else if (evento.key === 'Escape'){ fecharPaleta(); }
+  });
+  $('paleta').addEventListener('mousedown', function(evento){
+    if (evento.target === this) fecharPaleta();
+  });
+
+  document.addEventListener('keydown', function(evento){
+    var meta = evento.ctrlKey || evento.metaKey;
+    if (!meta) return;
+    var tecla = String(evento.key).toLowerCase();
+    if (tecla === 'k'){ evento.preventDefault(); abrirPaleta('exemplos'); return; }
+    if (evento.key === 'ArrowUp' || evento.key === 'ArrowDown'){
+      if (!historico.length) return;
+      evento.preventDefault();
+      if (evento.key === 'ArrowUp'){
+        indiceHistorico = indiceHistorico < 0 ? 0 : Math.min(historico.length - 1, indiceHistorico + 1);
+      } else {
+        indiceHistorico = Math.max(-1, indiceHistorico - 1);
+      }
+      aplicarSql(indiceHistorico === -1 ? SQL_PADRAO : historico[indiceHistorico].sql);
+      toast(indiceHistorico === -1 ? 'voltou para o exemplo' : 'consulta ' + (indiceHistorico + 1) + ' de ' + historico.length);
+    }
+  });
+
+  atualizarRealce();
+  carregarSchema();
+  atualizarMetricas();
+  setInterval(function(){ atualizarMetricas(); carregarSchema(); }, 20000);
+})();
+
+  // botoes de copiar nos blocos de codigo
+  Array.prototype.forEach.call(document.querySelectorAll('pre'), function(pre){
+    if (pre.querySelector('.copiar-pre')) return;
+    var botaoCopiar = document.createElement('button');
+    botaoCopiar.className = 'copiar-pre';
+    botaoCopiar.type = 'button';
+    botaoCopiar.textContent = 'copiar';
+    botaoCopiar.addEventListener('click', function(){
+      var texto = pre.innerText.replace(/\s*$/, '');
+      var marcar = function(){
+        botaoCopiar.textContent = 'copiado';
+        setTimeout(function(){ botaoCopiar.textContent = 'copiar'; }, 1400);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText){
+        navigator.clipboard.writeText(texto).then(marcar).catch(function(){});
+      } else {
+        var area = document.createElement('textarea');
+        area.value = texto;
+        document.body.appendChild(area);
+        area.select();
+        try { document.execCommand('copy'); marcar(); } catch (e) {}
+        document.body.removeChild(area);
+      }
+    });
+    pre.appendChild(botaoCopiar);
+  });
+
+  window.addEventListener('error', function(e){ window.__ultimoErro = e.message; });
+
+  (function conferirMotor(){
+    var base = (typeof window.TUBARAO_API === 'string') ? window.TUBARAO_API : '';
+    fetch(base + '/sql', {method: 'POST', cache: 'no-store',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({sql: 'SELECT 1 AS ok'})
+    }).then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(corpo){
+        document.body.classList.toggle('sem-motor', !(corpo && corpo.columns && corpo.columns.length));
+      })
+      .catch(function(){ document.body.classList.add('sem-motor'); });
+  })();
+</script>
+</body>
+</html>
