@@ -16,6 +16,9 @@ if ! curl -fsS --max-time 5 "$API/health" >/dev/null 2>&1; then
   pkill -f "tubaraodb.server .*--porta $PORT" >/dev/null 2>&1
   sleep 1
   cd "$REPO" || exit 1
+  if [ ! -s "$BANCO" ]; then
+    ".venv/bin/python" scripts/seed_demo.py "$BANCO" >> "$LOG" 2>&1
+  fi
   nohup ".venv/bin/python" -m tubaraodb.server "$BANCO" --porta "$PORT" >> "$LOG" 2>&1 &
   sleep 3
   if ! curl -fsS --max-time 5 "$API/health" >/dev/null 2>&1; then

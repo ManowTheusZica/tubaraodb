@@ -839,7 +839,7 @@
 </head>
 <body>
 <a class="pular" href="#console">Pular para o console</a>
-<div class="aviso-offline" role="status">O site está aberto, mas o motor não respondeu — o console precisa do servidor. <a href="#rodar">Veja como rodar em 30 segundos</a>.</div>
+<div class="aviso-offline" role="status">O site está aberto, mas o motor não respondeu — o console precisa do servidor. <a href="#rodar">Veja como rodar em 30 segundos</a> <button type="button" id="tentar-de-novo" style="font:inherit;color:var(--verde);background:none;border:0;cursor:pointer;text-decoration:underline">testar de novo</button>.</div>
 <a class="pular" href="#console">Pular para o console</a>
 <div id="progresso"></div>
 
@@ -2236,6 +2236,19 @@ python bench/bench_join.py   # hash join contra nested loop</code></pre>
   });
 
   window.addEventListener('error', function(e){ window.__ultimoErro = e.message; });
+
+  var botaoTentar = document.getElementById('tentar-de-novo');
+  if (botaoTentar){
+    botaoTentar.addEventListener('click', function(){
+      botaoTentar.textContent = 'testando…';
+      var base = (typeof window.TUBARAO_API === 'string' && window.TUBARAO_API) ? window.TUBARAO_API : '';
+      fetch(base + '/health', {cache: 'no-store'}).then(function(r){ return r.ok; }).catch(function(){ return false; })
+        .then(function(ok){
+          if (ok){ document.body.classList.remove('sem-motor'); botaoTentar.textContent = 'testar de novo'; }
+          else { botaoTentar.textContent = 'ainda offline'; setTimeout(function(){ botaoTentar.textContent = 'testar de novo'; }, 2500); }
+        });
+    });
+  }
 
   function apiBase(){
     return (typeof window.TUBARAO_API === 'string') ? window.TUBARAO_API : '';
