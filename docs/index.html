@@ -1477,7 +1477,7 @@ python bench/bench_join.py   # hash join contra nested loop</code></pre>
   </div>
 </div>
 
-<script src="config.js?v=10"></script>
+<script src="config.js?v=11"></script>
 <script>
 (function(){
   "use strict";
@@ -2272,6 +2272,9 @@ python bench/bench_join.py   # hash join contra nested loop</code></pre>
           window.TUBARAO_API = candidatos[i] || '';
           document.body.classList.remove('sem-motor');
           ajustarAviso();
+          // a API so' e' descoberta depois do load: refaz as leituras que dependem dela
+          if (typeof atualizarMetricas === 'function') atualizarMetricas();
+          if (typeof carregarSchema === 'function') carregarSchema();
         } else {
           tentar(i + 1);
         }
