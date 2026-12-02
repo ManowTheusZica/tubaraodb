@@ -1918,7 +1918,7 @@ python bench/bench_join.py   # hash join contra nested loop</code></pre>
   }
 
   function atualizarMetricas(){
-    return fetch('/stats').then(function(r){ return r.json(); }).then(function(dados){
+    return fetch(apiBase() + '/stats').then(function(r){ return r.json(); }).then(function(dados){
       $('ponto-status').classList.remove('off');
       var tabelas = Object.keys(dados.tabelas || {}).length;
       var rotuloTabela = tabelas === 1 ? 'tabela' : 'tabelas';
@@ -1936,7 +1936,7 @@ python bench/bench_join.py   # hash join contra nested loop</code></pre>
   }
 
   function carregarSchema(){
-    return fetch('/schema').then(function(r){ return r.json(); }).then(function(dados){
+    return fetch(apiBase() + '/schema').then(function(r){ return r.json(); }).then(function(dados){
       var alvo = $('schema');
       var tabelas = dados.tabelas || {};
       var nomes = Object.keys(tabelas);
