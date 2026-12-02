@@ -384,8 +384,11 @@
   .toast div.falha{border-left-color:var(--erro)}
   @keyframes entrar{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 
-  .revelar{opacity:0;transform:translateY(16px);transition:opacity .55s ease,transform .55s ease}
-  .revelar.visivel{opacity:1;transform:none}
+  .revelar{opacity:1;transform:none}
+  @keyframes subirBloco{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+  @media (prefers-reduced-motion: no-preference){
+    .revelar.entrando{animation:subirBloco .5s cubic-bezier(.2,.7,.3,1) both}
+  }
   @media (prefers-reduced-motion:reduce){
     *{animation:none!important;transition:none!important;scroll-behavior:auto!important}
     .revelar{opacity:1;transform:none}
@@ -794,6 +797,23 @@
     thead th{background:#eee;color:#111}
     .console-grade{display:block}
   }
+
+  /* ---- refinamento ---- */
+  h1,h2,h3{text-wrap:balance}
+  p{text-wrap:pretty}
+  section{scroll-margin-top:88px}
+  .grad{background:linear-gradient(178deg,#f6ffd8 0%,#c9f24d 52%,#8dbf20 100%);
+    -webkit-background-clip:text;background-clip:text;color:transparent}
+  .limite-card{transition:transform .18s ease,border-color .18s ease,background .18s ease}
+  .limite-card:hover{transform:translateY(-2px);border-color:rgba(201,242,77,.3)}
+  .botao svg{transition:transform .18s ease}
+  .botao:hover svg{transform:translateY(2px)}
+  table.bench thead th{position:sticky;top:72px;z-index:2;backdrop-filter:blur(6px)}
+  table.bench tbody tr:nth-child(even) td{background:rgba(255,255,255,.014)}
+
+  body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:1;opacity:.035;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='.6'/%3E%3C/svg%3E")}
+  @media (prefers-reduced-motion: reduce){body::after{display:none}}
 </style>
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"SoftwareApplication","name":"TubarãoDB",
@@ -1443,7 +1463,7 @@ python bench/bench_join.py   # hash join contra nested loop</code></pre>
   </div>
 </div>
 
-<script src="config.js?v=5"></script>
+<script src="config.js?v=6"></script>
 <script>
 (function(){
   "use strict";
@@ -2244,6 +2264,22 @@ python bench/bench_join.py   # hash join contra nested loop</code></pre>
       });
     };
     tentar(0);
+  })();
+
+  // animacao de entrada: puramente estetica, o conteudo ja' nasce visivel
+  (function animarBlocos(){
+    var alvos = document.querySelectorAll('.revelar');
+    if (!alvos.length || !('IntersectionObserver' in window)) return;
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    var observador = new IntersectionObserver(function(entradas){
+      entradas.forEach(function(entrada, indice){
+        if (!entrada.isIntersecting) return;
+        var alvo = entrada.target;
+        setTimeout(function(){ alvo.classList.add('entrando'); }, indice * 45);
+        observador.unobserve(alvo);
+      });
+    }, {threshold: 0.08});
+    Array.prototype.forEach.call(alvos, function(e){ observador.observe(e); });
   })();
 </script>
 </body>
