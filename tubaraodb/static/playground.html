@@ -121,7 +121,7 @@
   h1{font-size:clamp(2.15rem,4.6vw,3.75rem);line-height:1.02;letter-spacing:-.038em;margin:18px 0 0;font-weight:800}
   h1 .grad{background:linear-gradient(102deg,#7dd3fc 0%,#34d399 52%,#bbf7d0 100%);
     -webkit-background-clip:text;background-clip:text;color:transparent}
-  .hero p.sub{color:var(--medio);font-size:16px;margin:20px 0 0;max-width:560px}
+  .hero p.sub{max-width:60ch;color:var(--medio);font-size:16px;margin:20px 0 0;max-width:560px}
   .hero p.sub b{color:var(--texto);font-weight:600}
   .cta{display:flex;gap:10px;flex-wrap:wrap;margin-top:26px}
   .botao{display:inline-flex;align-items:center;gap:8px;font-size:13.4px;font-weight:600;border-radius:10px;
@@ -453,8 +453,8 @@
   .barra-topo{height:66px;gap:22px}
   .marca svg{filter:none;width:30px;height:30px}
   .marca strong{font-family:var(--serifa);font-size:19px;font-weight:600;letter-spacing:-.01em}
-  .marca small{font-family:var(--mono);font-size:9.4px;letter-spacing:.18em;text-transform:uppercase;color:var(--fraco)}
-  nav a{font-family:var(--mono);font-size:10.6px;letter-spacing:.14em;text-transform:uppercase;color:var(--fraco);
+  .marca small{font-family:var(--mono);font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:var(--fraco);margin-top:1px;opacity:.8}
+  nav a{font-family:var(--mono);font-size:10.2px;letter-spacing:.1em;text-transform:uppercase;color:var(--fraco);transition:color .15s ease;
     padding:9px 2px;margin:0 12px;border-radius:0}
   nav a:hover{color:var(--texto);background:none}
   nav a.ativo{color:var(--texto)}
@@ -474,7 +474,7 @@
   h1{font-family:var(--serifa);font-size:clamp(44px,5.6vw,82px);font-weight:600;line-height:1.02;
     letter-spacing:-.032em;margin:22px 0 0;text-wrap:balance}
   h1 .grad{background:none;-webkit-text-fill-color:currentColor;color:var(--verde);font-style:italic;font-weight:500}
-  .hero p.sub{font-size:16.5px;line-height:1.66;color:var(--medio);max-width:46ch;margin:22px 0 0}
+  .hero p.sub{max-width:60ch;font-size:16.5px;line-height:1.66;color:var(--medio);max-width:46ch;margin:22px 0 0}
   .hero p.sub b{color:var(--texto);font-weight:600}
   .acoes-hero{margin-top:30px;display:flex;gap:12px;flex-wrap:wrap}
   .botao{border-radius:2px;border:1px solid var(--linha2);background:transparent;color:var(--texto);
@@ -611,7 +611,7 @@
 
 
   /* ajustes de ritmo */
-  .hero p.sub{max-width:44ch;line-height:1.74}
+  .hero p.sub{max-width:60ch;max-width:44ch;line-height:1.74}
   .hero .metricas{margin-top:36px}
   .metricas{margin-top:8px}
   .hero{align-items:center}
@@ -684,7 +684,7 @@
   @media (max-width:700px){
     h1{font-size:clamp(34px,9.4vw,44px);line-height:1.06}
     .hero{padding:64px 0 44px;gap:34px}
-    .hero p.sub{font-size:15px;line-height:1.68}
+    .hero p.sub{max-width:60ch;font-size:15px;line-height:1.68}
     .metricas{grid-template-columns:1fr 1fr}
     .metrica{padding:18px 14px}
     .metrica .valor{font-size:27px}
@@ -730,6 +730,7 @@
 
   /* nav ativa em pilula discreta */
   nav a.ativo{background:rgba(201,242,77,.07);border-radius:2px}
+  nav a:hover{color:var(--texto)}
   nav a.ativo::after{left:12px;right:12px}
 
   /* numero da secao com brilho */
@@ -814,6 +815,15 @@
   body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:1;opacity:.035;
     background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='.6'/%3E%3C/svg%3E")}
   @media (prefers-reduced-motion: reduce){body::after{display:none}}
+
+  /* polimento do topo */
+  header .barra-topo{height:70px}
+  nav{gap:16px}
+  nav a{font-size:9.7px;letter-spacing:.08em;padding:7px 9px}
+  .cta{margin-top:26px;gap:10px;align-items:center}
+  .cta .botao{min-height:44px;padding:0 20px;display:inline-flex;align-items:center;gap:8px;border-radius:3px}
+  .metricas .metrica{padding:22px 22px 20px}
+  .acoes-topo{gap:10px;align-items:center}
 </style>
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"SoftwareApplication","name":"TubarãoDB",
@@ -841,7 +851,7 @@
       </svg>
       <div>
         <strong>TubarãoDB</strong>
-        <small>engine relacional, do zero</small>
+        <small>v0.9 · do zero</small>
       </div>
     </a>
 
@@ -890,8 +900,8 @@
         </div>
 
         <div class="metricas">
-          <div class="metrica verde"><div class="valor" data-contar="201">0</div><div class="rotulo">testes passando</div></div>
-          <div class="metrica agua"><div class="valor" data-contar="87" data-sufixo="%">0</div><div class="rotulo">de cobertura</div></div>
+          <div class="metrica verde"><div class="valor">201</div><div class="rotulo">testes passando</div></div>
+          <div class="metrica agua"><div class="valor">87<span>%</span></div><div class="rotulo">de cobertura</div></div>
           <div class="metrica roxo"><div class="valor">0</div><div class="rotulo">dependências</div></div>
           <div class="metrica rosa"><div class="valor">0,08<span>ms</span></div><div class="rotulo">busca por chave</div></div>
         </div>
@@ -1908,7 +1918,7 @@ python bench/bench_join.py   # hash join contra nested loop</code></pre>
       $('ponto-status').classList.remove('off');
       var tabelas = Object.keys(dados.tabelas || {}).length;
       var rotuloTabela = tabelas === 1 ? 'tabela' : 'tabelas';
-      $('texto-status').textContent = 'online · ' + tabelas + ' ' + rotuloTabela;
+      $('texto-status').textContent = 'online · ' + tabelas + ' ' + (tabelas === 1 ? 'tabela' : 'tabelas');
       $('paginas').textContent = dados.paginas;
       $('tamanho').textContent = bytes(dados.bytes);
       $('wal').textContent = bytes(dados.wal_bytes);
