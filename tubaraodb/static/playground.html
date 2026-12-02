@@ -38,6 +38,10 @@
   .aviso-offline a{color:var(--verde);text-decoration:underline}
   body.sem-motor .aviso-offline{display:flex}
   body.sem-motor{--altura-aviso:38px}
+  @media (max-width:700px){
+    .copiar-pre{position:static;display:block;margin:0 0 6px auto;opacity:1}
+    .bloco pre code{white-space:pre-wrap;word-break:break-word}
+  }
   @media (prefers-reduced-motion: reduce){
     *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;
       transition-duration:.001ms!important;scroll-behavior:auto!important}
