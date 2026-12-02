@@ -103,13 +103,13 @@
     background:#0a121b;color:var(--medio);transition:.16s}
   .icone-btn:hover{color:var(--texto);border-color:var(--linha2);background:#101a25}
   #menu-btn{display:none}
-  @media (max-width:900px){
-    nav{display:none;position:absolute;left:0;right:0;top:64px;flex-direction:column;gap:4px;padding:10px 16px 16px;
-      background:rgba(6,10,15,.98);border-bottom:1px solid var(--linha)}
+  @media (max-width:1080px){
+    nav{display:none;position:absolute;left:0;right:0;top:70px;flex-direction:column;gap:4px;padding:10px 16px 16px;
+      background:rgba(11,11,10,.98);border-bottom:1px solid var(--linha);z-index:50}
     nav.aberto{display:flex}
     #menu-btn{display:grid}
-    .status{display:none}
   }
+  @media (max-width:700px){ .status{display:none} }
 
   /* ----------------------------------------------------------------- hero */
   .hero{padding:74px 0 26px;display:grid;grid-template-columns:1.05fr .95fr;gap:44px;align-items:center}
