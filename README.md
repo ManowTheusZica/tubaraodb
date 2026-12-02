@@ -112,7 +112,7 @@ SQL
          ├─ heap.py      slotted pages, rid = (página << 16) | slot
          │    └─ rowcodec.py   linha em binário com tag por coluna
          └─ wal.py       imagens de página + marcador de commit + fsync
-              └─ pager.py  páginas de 4096 bytes, CRC32 por página, cache de 512
+              └─ pager.py  páginas de 4096 bytes, CRC32 por página, cache LRU de 2048 paginas (8 MB)
 ```
 
 Caminho de um `INSERT`:
@@ -221,7 +221,7 @@ pip install -e ".[dev]"
 
 python -m tubaraodb banco.db          # REPL: SQL terminado em ;
 python -m tubaraodb.server banco.db   # API + playground em http://127.0.0.1:8000
-pytest --cov=tubaraodb                # 196 testes
+pytest --cov=tubaraodb                # 197 testes
 python bench/bench.py 2000            # benchmark contra o sqlite3
 python bench/bench_trigram.py 8000    # busca por substring (onde o TRIGRAM ganha)
 ```
@@ -307,7 +307,7 @@ tubaraodb/
   engine.py     plano, índices, transação, junção, agregação
   cli.py        REPL
   server.py     API HTTP + playground
-tests/          196 testes, incluindo queda com kill -9
+tests/          197 testes, incluindo queda com kill -9
 bench/          benchmark contra sqlite3
 ```
 

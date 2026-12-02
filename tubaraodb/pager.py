@@ -19,6 +19,7 @@ import os
 import struct
 import time
 import zlib
+from collections import OrderedDict
 from pathlib import Path
 from typing import List, Optional
 
@@ -50,8 +51,8 @@ class Pager:
         self.page_size = page_size
         self.n_paginas = 0
         self.lsn = 0
-        self._cache = {}
-        self._cache_max = 512
+        self._cache = OrderedDict()
+        self._cache_max = 2048
         # ganchos usados pelo engine para transacao (imagem anterior das paginas)
         self.ao_ler = None
         self.ao_alocar = None
@@ -187,6 +188,7 @@ class Pager:
             raise IndexError("pagina %d fora do arquivo (%d paginas)" % (page_id, self.n_paginas))
         em_cache = self._cache.get(page_id)
         if em_cache is not None:
+            self._cache.move_to_end(page_id)  # LRU: quem foi usado agora e' o mais recente
             if self.ao_ler is not None:
                 self.ao_ler(page_id, em_cache)
             return bytearray(em_cache)
@@ -198,9 +200,15 @@ class Pager:
         esperado = struct.unpack("<I", bytes(dados[:4]))[0]
         if _crc(bytes(dados[4:])) != esperado:
             raise PageCorrompida("checksum da pagina %d nao confere" % page_id)
-        if len(self._cache) < self._cache_max:
-            self._cache[page_id] = bytearray(dados)
+        self._guardar_no_cache(page_id, dados)
         return dados
+
+    def _guardar_no_cache(self, page_id: int, dados: bytearray) -> None:
+        """Guarda no cache com politica LRU: cheio, sai a pagina usada ha mais tempo."""
+        self._cache[page_id] = bytearray(dados)
+        self._cache.move_to_end(page_id)
+        while len(self._cache) > self._cache_max:
+            self._cache.popitem(last=False)
 
     # ------------------------------------------------------------------ escrita
 
@@ -211,8 +219,7 @@ class Pager:
         struct.pack_into("<I", dados, 0, _crc(bytes(dados[4:])))
         self.arquivo.seek(page_id * self.page_size)
         self.arquivo.write(dados)
-        if len(self._cache) < self._cache_max:
-            self._cache[page_id] = bytearray(dados)
+        self._guardar_no_cache(page_id, dados)
         return dados
 
     def alocar(self) -> int:

@@ -243,3 +243,28 @@ def test_bigram_pede_texto_e_prefere_trigram(tmp_path):
     assert db.execute("EXPLAIN SELECT nome FROM p WHERE nome LIKE '%ana%'").linhas[0]["indice"] == "ix_tri"
     assert db.execute("EXPLAIN SELECT nome FROM p WHERE nome LIKE '%na%'").linhas[0]["indice"] == "ix_big"
     db.fechar()
+
+
+def test_cache_de_paginas_e_lru_e_nao_congela(tmp_path):
+    db = _db(tmp_path, "lru.db")
+    db.execute("CREATE TABLE l (id INT PRIMARY KEY, nome TEXT)")
+    recheio = "y" * 300
+    for i in range(300):
+        db.execute("INSERT INTO l VALUES (%d, '%s%d')" % (i, recheio, i))
+    pager = db.pager
+    assert pager.n_paginas > 12
+    pager._cache_max = 4
+    pager._cache.clear()
+
+    for page_id in range(1, 12):
+        pager.ler(page_id)
+    # com cache cheio, pagina nova continua entrando (antes ficava de fora para sempre)
+    assert len(pager._cache) <= 4
+    assert 11 in pager._cache
+    assert 1 not in pager._cache  # a mais antiga saiu
+    # releitura da pagina quente nao vai ao disco e nao muda a ordem errada
+    pager.ler(11)
+    assert list(pager._cache)[-1] == 11
+    # dado continua correto depois da troca de cache
+    assert db.execute("SELECT COUNT(*) AS total FROM l").linhas == [{"total": 300}]
+    db.fechar()
