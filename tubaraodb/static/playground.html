@@ -37,7 +37,8 @@
     color:#f5d79a;font-family:var(--mono);font-size:10.6px;letter-spacing:.04em;padding:9px 14px;text-align:center}
   .aviso-offline a{color:var(--verde);text-decoration:underline}
   body.sem-motor .aviso-offline{display:flex}
-  body.sem-motor{--altura-aviso:38px}
+  body.sem-motor{padding-top:var(--aviso-h,38px)}
+  body.sem-motor header{top:var(--aviso-h,38px)}
   @media (max-width:700px){
     .copiar-pre{position:static;display:block;margin:0 0 6px auto;opacity:1}
     .bloco pre code{white-space:pre-wrap;word-break:break-word}
@@ -423,7 +424,8 @@
     color:#f5d79a;font-family:var(--mono);font-size:10.6px;letter-spacing:.04em;padding:9px 14px;text-align:center}
   .aviso-offline a{color:var(--verde);text-decoration:underline}
   body.sem-motor .aviso-offline{display:flex}
-  body.sem-motor{--altura-aviso:38px}
+  body.sem-motor{padding-top:var(--aviso-h,38px)}
+  body.sem-motor header{top:var(--aviso-h,38px)}
   @media (prefers-reduced-motion: reduce){
     *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;
       transition-duration:.001ms!important;scroll-behavior:auto!important}
@@ -2209,6 +2211,13 @@ python bench/bench_join.py   # hash join contra nested loop</code></pre>
       .catch(function(){ return false; });
   }
 
+  function ajustarAviso(){
+    var aviso = document.querySelector('.aviso-offline');
+    if (!aviso) return;
+    document.documentElement.style.setProperty('--aviso-h', aviso.offsetHeight + 'px');
+  }
+  window.addEventListener('resize', ajustarAviso);
+
   (function conferirMotor(){
     // procura um motor entre os candidatos (pagina local, tunel, localhost)
     var candidatos = [];
@@ -2220,12 +2229,14 @@ python bench/bench_join.py   # hash join contra nested loop</code></pre>
     var tentar = function(i){
       if (i >= candidatos.length){
         document.body.classList.add('sem-motor');
+        ajustarAviso();
         return;
       }
       testarMotor(candidatos[i] || '').then(function(ok){
         if (ok){
           window.TUBARAO_API = candidatos[i] || '';
           document.body.classList.remove('sem-motor');
+          ajustarAviso();
         } else {
           tentar(i + 1);
         }
