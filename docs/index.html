@@ -236,8 +236,8 @@
   }
   .rodape-editor{display:flex;gap:6px;flex-wrap:wrap;padding:10px 12px;border-top:1px solid var(--linha);
     background:rgba(255,255,255,.01)}
-  .atalhos{font-family:var(--mono);font-size:10.4px;color:var(--fraco);margin-left:auto;align-self:center;
-    opacity:.85;white-space:nowrap}
+  .atalhos{font-family:var(--mono);font-size:10.4px;color:var(--fraco);flex:0 0 100%;order:99;
+    margin:2px 0 0;text-align:right;opacity:.85;white-space:nowrap}
   @media (max-width:760px){ .atalhos{display:none} }
   .chip{font-family:var(--mono);font-size:11px;color:var(--agua);background:rgba(56,189,248,.06);
     border:1px solid rgba(56,189,248,.2);border-radius:999px;padding:4px 9px;cursor:pointer;transition:.14s}
@@ -1477,7 +1477,7 @@ python bench/bench_join.py   # hash join contra nested loop</code></pre>
   </div>
 </div>
 
-<script src="config.js?v=12"></script>
+<script src="config.js?v=13"></script>
 <script>
 (function(){
   "use strict";
