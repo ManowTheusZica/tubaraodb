@@ -28,7 +28,7 @@ FROM contas GROUP BY ativo HAVING COUNT(*) > 1 ORDER BY total DESC;
 
 | | |
 |---|---|
-| versão | 0.7.0 |
+| versão | 0.8.0 |
 | testes | 193 passando |
 | cobertura | 87% |
 | linhas de código | ~3.320 (motor + parser + servidor) |
@@ -221,9 +221,10 @@ pip install -e ".[dev]"
 
 python -m tubaraodb banco.db          # REPL: SQL terminado em ;
 python -m tubaraodb.server banco.db   # API + playground em http://127.0.0.1:8000
-pytest --cov=tubaraodb                # 197 testes
+pytest --cov=tubaraodb                # 201 testes
 python bench/bench.py 2000            # benchmark contra o sqlite3
 python bench/bench_trigram.py 8000    # busca por substring (onde o TRIGRAM ganha)
+python bench/bench_join.py 1000       # hash join contra nested loop
 ```
 
 Comandos do REPL: `.tables`, `.schema t`, `.stats`, `.check` (checksum de todas as páginas), `.read arquivo.sql`.
@@ -307,7 +308,7 @@ tubaraodb/
   engine.py     plano, índices, transação, junção, agregação
   cli.py        REPL
   server.py     API HTTP + playground
-tests/          197 testes, incluindo queda com kill -9
+tests/          201 testes, incluindo queda com kill -9
 bench/          benchmark contra sqlite3
 ```
 

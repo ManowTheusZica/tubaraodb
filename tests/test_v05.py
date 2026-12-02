@@ -268,3 +268,62 @@ def test_cache_de_paginas_e_lru_e_nao_congela(tmp_path):
     # dado continua correto depois da troca de cache
     assert db.execute("SELECT COUNT(*) AS total FROM l").linhas == [{"total": 300}]
     db.fechar()
+
+
+def test_explain_analyze_mede_tempo(tmp_path):
+    db = _db(tmp_path, "ea.db")
+    db.execute("CREATE TABLE t (id INT PRIMARY KEY, valor INT)")
+    for i in range(50):
+        db.execute("INSERT INTO t VALUES (%d, %d)" % (i, i))
+    linha = db.execute("EXPLAIN ANALYZE SELECT * FROM t WHERE id = 7").linhas[0]
+    assert "tempo_ms" in linha and linha["tempo_ms"] >= 0
+    assert db.execute("EXPLAIN ANALYZE SELECT * FROM t WHERE id = 7").mensagem.endswith("ms")
+    db.fechar()
+
+
+def test_hash_join_devolve_o_mesmo_resultado(tmp_path, monkeypatch):
+    db = _db(tmp_path, "hj.db")
+    db.execute("CREATE TABLE cliente (id INT PRIMARY KEY, nome TEXT)")
+    db.execute("CREATE TABLE pedido (id INT PRIMARY KEY, cliente_id INT, valor REAL)")
+    for i in range(30):
+        db.execute("INSERT INTO cliente VALUES (%d, 'c%d')" % (i, i))
+    for i in range(40):
+        db.execute("INSERT INTO pedido VALUES (%d, %d, %f)" % (i, i % 25, i * 1.5))
+    consulta = ("SELECT cliente.nome, COUNT(*) AS total FROM cliente "
+                "JOIN pedido ON pedido.cliente_id = cliente.id GROUP BY cliente.nome ORDER BY cliente.nome")
+    rapido = db.execute(consulta).linhas
+    monkeypatch.setenv("TUBARAO_NO_HASH_JOIN", "1")
+    antigo = db.execute(consulta).linhas
+    monkeypatch.delenv("TUBARAO_NO_HASH_JOIN")
+    assert rapido == antigo
+    assert len(rapido) > 0
+    db.fechar()
+
+
+def test_analyze_muda_o_plano_conforme_a_faixa(tmp_path):
+    db = _db(tmp_path, "an.db")
+    db.execute("CREATE TABLE t (id INT PRIMARY KEY, valor INT)")
+    for i in range(400):
+        db.execute("INSERT INTO t VALUES (%d, %d)" % (i, i))
+    db.execute("ANALYZE t")
+    estreita = db.execute("EXPLAIN SELECT id FROM t WHERE id > 380").linhas[0]["acesso"]
+    larga = db.execute("EXPLAIN SELECT id FROM t WHERE id > 5").linhas[0]["acesso"]
+    assert estreita == "INDEX SEEK"
+    assert larga == "SCAN"
+    assert len(db.execute("SELECT id FROM t WHERE id > 380").linhas) == 19
+    assert len(db.execute("SELECT id FROM t WHERE id > 5").linhas) == 394
+    db.fechar()
+
+
+def test_estatisticas_sobrevivem_a_reabertura(tmp_path):
+    db = _db(tmp_path, "an2.db")
+    db.execute("CREATE TABLE t (id INT PRIMARY KEY, valor INT)")
+    for i in range(120):
+        db.execute("INSERT INTO t VALUES (%d, %d)" % (i, i))
+    db.execute("ANALYZE t")
+    db.fechar()
+    outra = _db(tmp_path, "an2.db")
+    estatisticas = outra._meta("t").get("estatisticas") or {}
+    assert estatisticas.get("linhas") == 120
+    assert estatisticas["colunas"]["valor"]["max"] == 119
+    outra.fechar()

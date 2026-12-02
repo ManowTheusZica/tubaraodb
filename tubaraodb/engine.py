@@ -374,6 +374,68 @@ class Database:
 
     # ------------------------------------------------------------------ vacuum
 
+    def _analyze(self, comando: Dict) -> Resultado:
+        """Coleta estatisticas (linhas, min/max, distintos) para o planejador."""
+        nomes = [comando["tabela"]] if comando.get("tabela") else list(self.catalogo.tabelas())
+        if not nomes:
+            raise ErroSQL("nao ha tabela para analisar")
+        resumo = []
+        for nome in nomes:
+            meta = self._meta(nome)
+            tabela = self._tabela(meta["nome"])
+            total = 0
+            brutos: Dict[str, Dict] = {}
+            for _rid, linha in tabela.registros():
+                total += 1
+                for coluna in self._colunas(meta):
+                    valor = linha.get(coluna)
+                    if valor is None:
+                        continue
+                    acumulado = brutos.setdefault(coluna, {"vistos": set(), "min": valor, "max": valor})
+                    if len(acumulado["vistos"]) <= 512:
+                        acumulado["vistos"].add(valor)
+                    try:
+                        if valor < acumulado["min"]:
+                            acumulado["min"] = valor
+                        if valor > acumulado["max"]:
+                            acumulado["max"] = valor
+                    except TypeError:
+                        pass
+            colunas = {}
+            for coluna, dados in brutos.items():
+                colunas[coluna] = {
+                    "distintos": len(dados["vistos"]),
+                    "min": dados["min"],
+                    "max": dados["max"],
+                }
+            meta["estatisticas"] = {"linhas": total, "colunas": colunas}
+            self.catalogo.marcar_sujo()
+            resumo.append("%s: %d linha(s), %d coluna(s)" % (meta["nome"], total, len(colunas)))
+        return Resultado(mensagem="estatisticas coletadas — " + "; ".join(resumo))
+
+    def _estimar_faixa(self, meta: Dict, coluna: str, operador: str, valor: Any) -> Optional[float]:
+        """Estimativa grosseira de quantas linhas um filtro de faixa devolve."""
+        estatisticas = meta.get("estatisticas") or {}
+        total = estatisticas.get("linhas") or 0
+        info = (estatisticas.get("colunas") or {}).get(coluna)
+        if not total or not info:
+            return None
+        minimo, maximo = info.get("min"), info.get("max")
+        if minimo is None or maximo is None:
+            return None
+        try:
+            if maximo == minimo:
+                fracao = 1.0
+            elif operador in (">", ">="):
+                fracao = (maximo - valor) / float(maximo - minimo)
+            elif operador in ("<", "<="):
+                fracao = (valor - minimo) / float(maximo - minimo)
+            else:
+                return None
+        except (TypeError, ValueError, ZeroDivisionError):
+            return None
+        return max(0.0, min(1.0, fracao)) * total
+
     def vacuum(self) -> Resultado:
         """Reescreve o arquivo do zero: so' as paginas vivas continuam.
 
@@ -614,8 +676,15 @@ class Database:
         except (TypeError, ValueError):
             return None
 
-        arvore = self._arvore(info)
         operador = onde.get("operador")
+        if operador in (">", ">=", "<", "<="):
+            estimativa = self._estimar_faixa(meta, coluna, operador, valor)
+            if estimativa is not None:
+                self._estimativa_plano = int(estimativa)
+                if estimativa > 0.25 * (meta.get("estatisticas") or {}).get("linhas", 0):
+                    return None  # faixa larga: varrer sai mais barato que pular por rid
+        arvore = self._arvore(info)
+        self._estimativa_plano = None
         if operador == "=":
             return arvore.buscar_todos(prefixo)
         if operador in (">", ">=", "<", "<="):
@@ -893,6 +962,8 @@ class Database:
                 resultado = self._alter_rename(comando)
             elif tipo == "alter_rename_column":
                 resultado = self._alter_rename_column(comando)
+            elif tipo == "analyze":
+                resultado = self._analyze(comando)
             elif tipo == "vacuum":
                 resultado = self._vacuum_sql()
             elif tipo == "update":
@@ -1283,6 +1354,10 @@ class Database:
             alias_outra = juncao.get("alias") or meta_outra["nome"]
             outras = [self._linha_unica(alias_outra, meta_outra, linha) for linha in self._carregar(meta_outra)]
             condicao = juncao["condicao"]
+            rapidas = self._hash_join(linhas, outras, condicao, alias_outra, juncao, meta_outra)
+            if rapidas is not None:
+                linhas = rapidas
+                continue
             combinadas = []
             for base in linhas:
                 casou = False
@@ -1300,6 +1375,64 @@ class Database:
                     combinadas.append(misturada)
             linhas = combinadas
         return linhas
+
+    @staticmethod
+    def _igualdade_de_colunas(condicao: Optional[Dict]) -> Optional[Tuple[str, str]]:
+        """Devolve (nome1, nome2) quando a condicao e' coluna = coluna."""
+        if not condicao or condicao.get("op") != "cmp" or condicao.get("operador") != "=":
+            return None
+        esquerda = condicao.get("esquerda") or {}
+        direita = condicao.get("direita") or {}
+        if esquerda.get("op") != "col" or direita.get("op") != "col":
+            return None
+        return esquerda["nome"], direita["nome"]
+
+    def _hash_join(self, linhas, outras, condicao, alias_outra, juncao, meta_outra):
+        """Juncao por igualdade com tabela hash: O(n + m) em vez de O(n * m).
+
+        Mantem a mesma ordem do nested loop (linha da base, depois as que casam),
+        para nao mudar resultado de consulta que ja' funcionava.
+        """
+        if os.environ.get("TUBARAO_NO_HASH_JOIN"):
+            return None
+        partes = self._igualdade_de_colunas(condicao)
+        if partes is None or not linhas or not outras:
+            return None
+        nome_a, nome_b = partes
+
+        def alias_de(nome):
+            return nome.split(".")[0] if "." in nome else None
+
+        if alias_de(nome_a) == alias_outra and alias_de(nome_b) != alias_outra:
+            nome_outra, nome_base = nome_a, nome_b
+        elif alias_de(nome_b) == alias_outra and alias_de(nome_a) != alias_outra:
+            nome_outra, nome_base = nome_b, nome_a
+        else:
+            return None
+
+        indice = {}
+        for outra in outras:
+            chave = self._coluna_do_nome(nome_outra, outra, None)
+            if chave is None:
+                continue
+            indice.setdefault(chave, []).append(outra)
+
+        combinadas = []
+        for base in linhas:
+            chave = self._coluna_do_nome(nome_base, base, None)
+            achados = indice.get(chave, ()) if chave is not None else ()
+            if achados:
+                for outra in achados:
+                    misturada = dict(base)
+                    misturada.update(outra)
+                    combinadas.append(misturada)
+            elif juncao.get("tipo") == "left":
+                misturada = dict(base)
+                for coluna in self._colunas(meta_outra):
+                    misturada["%s.%s" % (alias_outra, coluna)] = None
+                    misturada.setdefault(coluna, None)
+                combinadas.append(misturada)
+        return combinadas
 
     def _agregar(self, funcao: str, valores: List[Any], distinto: bool) -> Any:
         if funcao == "count":
@@ -1471,7 +1604,10 @@ class Database:
         )
 
     def _explain(self, comando: Dict) -> Resultado:
+        analisar = bool(comando.get("analisar"))
         colunas = ["passo", "tabela", "acesso", "indice", "linhas", "detalhe"]
+        if analisar:
+            colunas.append("tempo_ms")
         linhas = []
         passo = 1
         tabelas = [(comando.get("alias") or comando["tabela"], comando["tabela"])]
@@ -1503,7 +1639,8 @@ class Database:
                         indice = self._nome_indice_por_coluna(meta, comando["onde"])
             total = sum(1 for _ in self._tabela(meta["nome"]).registros())
             if comando.get("joins"):
-                detalhe += " + nested loop join"
+                igualdade = any(self._igualdade_de_colunas(j.get("condicao")) for j in comando["joins"])
+                detalhe += " + hash join" if igualdade else " + nested loop join"
             if comando.get("grupo"):
                 detalhe += " + agrupamento em memoria"
             if comando.get("ordem"):
@@ -1519,6 +1656,20 @@ class Database:
                 }
             )
             passo += 1
+        if analisar:
+            inicio = time.perf_counter()
+            copia = dict(comando)
+            copia.pop("explicar", None)
+            copia.pop("analisar", None)
+            if copia.get("tipo") == "uniao":
+                executado = self._uniao(copia)
+            else:
+                executado = self._select(copia)
+            decorrido = (time.perf_counter() - inicio) * 1000.0
+            for linha in linhas:
+                linha["tempo_ms"] = round(decorrido, 3)
+            mensagem = "%d linha(s) em %.3f ms" % (len(executado.linhas), decorrido)
+            return Resultado(colunas=colunas, linhas=linhas, mensagem=mensagem)
         return Resultado(colunas=colunas, linhas=linhas, mensagem="plano calculado")
 
     def _nome_indice_por_coluna(self, meta: Dict, expr: Dict) -> Optional[str]:

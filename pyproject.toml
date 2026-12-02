@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tubaraodb"
-version = "0.7.0"
+version = "0.8.0"
 description = "Banco de dados relacional de brinquedo escrito do zero: pager com checksum, WAL com redo, slotted pages, B+tree e parser SQL proprio"
 readme = "README.md"
 requires-python = ">=3.9"

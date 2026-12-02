@@ -81,6 +81,7 @@ PALAVRAS = {
     "UNION",
     "ALL",
     "EXPLAIN",
+    "ANALYZE",
     "ALTER",
     "VACUUM",
     "ADD",
@@ -280,8 +281,20 @@ class Parser:
             self.avancar()
             self.aceitar_palavra("QUERY")
             self.aceitar_palavra("PLAN")
+            analisar = self.aceitar_palavra("ANALYZE") or self.aceitar_palavra("ANALYSE")
+            self.aceitar_palavra("QUERY")
+            self.aceitar_palavra("PLAN")
             comando = self.select_ou_uniao()
             comando["explicar"] = True
+            if analisar:
+                comando["analisar"] = True
+        elif palavra == "ANALYZE":
+            self.avancar()
+            tabela = None
+            proximo = self.atual()
+            if proximo.tipo == "WORD" and proximo.valor.upper() not in PALAVRAS:
+                tabela = self.identificador()
+            comando = {"tipo": "analyze", "tabela": tabela}
         elif palavra == "VACUUM":
             self.avancar()
             comando = {"tipo": "vacuum"}
