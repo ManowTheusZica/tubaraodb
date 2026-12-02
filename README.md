@@ -28,7 +28,7 @@ FROM contas GROUP BY ativo HAVING COUNT(*) > 1 ORDER BY total DESC;
 
 | | |
 |---|---|
-| versão | 0.8.0 |
+| versão | 0.9.0 |
 | testes | 193 passando |
 | cobertura | 87% |
 | linhas de código | ~3.320 (motor + parser + servidor) |
@@ -225,6 +225,7 @@ pytest --cov=tubaraodb                # 201 testes
 python bench/bench.py 2000            # benchmark contra o sqlite3
 python bench/bench_trigram.py 8000    # busca por substring (onde o TRIGRAM ganha)
 python bench/bench_join.py 1000       # hash join contra nested loop
+python bench/bench_commit.py          # custo de commit contra o sqlite
 ```
 
 Comandos do REPL: `.tables`, `.schema t`, `.stats`, `.check` (checksum de todas as páginas), `.read arquivo.sql`.

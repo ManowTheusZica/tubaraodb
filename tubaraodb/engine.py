@@ -322,6 +322,11 @@ class Database:
         if self.em_transacao:
             self._desfazer()
         self._commit()
+        if getattr(self, "_commits_pendentes", 0):
+            # fechamento limpo: grava o que estava coberto so' pelo WAL e zera o log
+            self.pager.sincronizar()
+            self.wal.limpar()
+            self._commits_pendentes = 0
         self.wal.fechar()
         if self._trava_processo is not None:
             try:
@@ -360,11 +365,16 @@ class Database:
         if self.sujos:
             self.pager.lsn += 1
             self.sujos[PAGINA_CABECALHO] = self.pager.cabecalho_bytes()
-            self.wal.registrar_lote(self.sujos)
+            self.wal.registrar_lote(self.sujos)   # fsync do WAL: commit esta' garantido
             for page_id in sorted(self.sujos):
                 self.pager.escrever(page_id, bytearray(self.sujos[page_id]))
-            self.pager.sincronizar()
-            self.wal.limpar()
+            # checkpoint em lote: o fsync do arquivo principal e' caro (uma ida ao disco),
+            # entao pagamos ele a cada N commits em vez de a cada commit. O WAL cobre o meio.
+            self._commits_pendentes = getattr(self, "_commits_pendentes", 0) + 1
+            if self._commits_pendentes >= 256:
+                self.pager.sincronizar()
+                self.wal.limpar()
+                self._commits_pendentes = 0
             self.sujos.clear()
             self.catalogo.sujo = False
 
