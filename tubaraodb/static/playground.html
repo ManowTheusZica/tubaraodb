@@ -727,12 +727,12 @@
   table.bench td.vence{color:var(--verde);font-weight:700}
   table.bench td.perde{opacity:.72}
   table.bench td.razao{text-align:right;font-family:var(--mono);font-size:10.4px;color:var(--fraco);
-    letter-spacing:.04em;white-space:nowrap}
+    letter-spacing:.04em;white-space:normal}
   table.bench tbody tr:hover td{background:rgba(201,242,77,.045)}
 
   .bench-wrap{overflow-x:auto}
   table.bench{width:100%;table-layout:fixed;min-width:0}
-  table.bench td,table.bench th{overflow:hidden;text-overflow:ellipsis}
+  table.bench td,table.bench th{overflow:hidden;text-overflow:ellipsis;white-space:normal;word-break:break-word}
   table.bench th,table.bench td{padding:10px 12px}
   table.bench td:first-child{white-space:normal}
   table.bench th:nth-child(2),table.bench th:nth-child(3){width:88px}
@@ -825,10 +825,10 @@
         </div>
 
         <div class="metricas">
-          <div class="metrica verde"><div class="valor" data-contar="193">0</div><div class="rotulo">testes passando</div></div>
+          <div class="metrica verde"><div class="valor" data-contar="201">0</div><div class="rotulo">testes passando</div></div>
           <div class="metrica agua"><div class="valor" data-contar="87" data-sufixo="%">0</div><div class="rotulo">de cobertura</div></div>
           <div class="metrica roxo"><div class="valor">0</div><div class="rotulo">dependências</div></div>
-          <div class="metrica rosa"><div class="valor">0,17<span>ms</span></div><div class="rotulo">busca por chave</div></div>
+          <div class="metrica rosa"><div class="valor">0,08<span>ms</span></div><div class="rotulo">busca por chave</div></div>
         </div>
       </div>
 
@@ -1129,14 +1129,15 @@ ORDER BY total DESC;</textarea>
                   <td class="razao">113×</td>
                 </tr>
                 <tr>
-                  <td>inserção por segundo</td>
-                  <td class="num perde">216/s</td>
-                  <td class="num vence">1.179/s</td>
-                  <td class="razao">5,5×</td>
+                  <td>inserção/s (commit por linha)</td>
+                  <td class="num perde">520/s</td>
+                  <td class="num vence">900/s</td>
+                  <td class="razao">1,7×</td>
                 </tr>
               </tbody>
             </table>
-            <p class="regua-nota">2000 linhas, um commit por linha, fsync ligado dos dois lados, mesma máquina.
+            <p class="regua-nota">Mesma máquina, fsync ligado dos dois lados. Inserção medida com um commit por linha
+              (<code>python bench/bench_commit.py</code>); o resto com <code>python bench/bench.py 2000</code>.
               Valores em limão = quem ganhou a linha.</p>
           </div>
         </div>
@@ -1152,12 +1153,65 @@ ORDER BY total DESC;</textarea>
           <pre class="codigo"><span class="cm"># saída do bench, 2000 linhas</span>
 <span class="dim">tubarao</span>  insercao 216/s   ponto p50 0,08 ms   faixa 1,00 ms
 <span class="dim">sqlite</span>   insercao 1179/s  ponto p50 0,01 ms   faixa 0,11 ms
-<span class="cm"># cobertura: 87% · testes: 193 · runtime deps: 0</span></pre>
+<span class="cm"># cobertura: 87% · testes: 201 · runtime deps: 0</span></pre>
           <div class="nota">
             Varredura sem índice custa ~4&nbsp;µs por linha, o preço de decodificar Python puro.
             É por isso que índice existe — e o console mostra a diferença na prática.
           </div>
         </div>
+      </div>
+
+      <div class="bloco" style="margin-top:22px">
+        <h3>v0.9 — o que mudou no motor</h3>
+        <p style="font-size:12.9px;color:var(--medio);margin:0 0 14px;max-width:780px">
+          Quatro mudanças de desempenho medidas, não prometidas. Cada uma tem teste e número.
+        </p>
+        <div class="bench-wrap">
+          <table class="bench">
+            <thead>
+              <tr><th>Mudança</th><th>Antes</th><th>Agora</th><th>Ganho</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>join por igualdade (hash join)</td>
+                <td class="num perde">1.956 ms</td>
+                <td class="num vence">20,5 ms</td>
+                <td class="razao">95×</td>
+              </tr>
+              <tr>
+                <td>inserção com commit por linha</td>
+                <td class="num perde">216/s</td>
+                <td class="num vence">520/s</td>
+                <td class="razao">2,4×</td>
+              </tr>
+              <tr>
+                <td>fsync por commit</td>
+                <td class="num perde">2</td>
+                <td class="num vence">1</td>
+                <td class="razao">checkpoint<br>em lote</td>
+              </tr>
+              <tr>
+                <td>faixa larga (90% da tabela)</td>
+                <td class="perde">índice sempre</td>
+                <td class="vence">varredura</td>
+                <td class="razao">planejador<br>por custo</td>
+              </tr>
+              <tr>
+                <td>cache de páginas cheio</td>
+                <td class="perde">congelava</td>
+                <td class="vence">LRU 2.048</td>
+                <td class="razao">8 MB</td>
+              </tr>
+            </tbody>
+          </table>
+          <p class="regua-nota">Join: 1.000 × 1.000 linhas (<code>bench/bench_join.py</code>). Commit: 100 inserções,
+            um commit cada (<code>bench/bench_commit.py</code>).</p>
+        </div>
+        <p style="font-size:12.9px;color:var(--medio);margin:14px 0 0;max-width:780px">
+          Agora o motor também aceita <code>ANALYZE tabela</code> (coleta linhas, mínimo, máximo e distintos),
+          <code>EXPLAIN ANALYZE</code> (executa o plano e devolve o tempo real) e escolhe entre índice e varredura
+          por estimativa de custo, não por chute.
+        </p>
       </div>
 
       <div class="bloco" style="margin-top:22px">
@@ -1207,7 +1261,7 @@ ORDER BY total DESC;</textarea>
   <div class="limite" id="limites">
     <section>
       <div class="cabecalho"><span class="num">05</span></div>
-      <h2>Os vinte e um limites das v0.1 a v0.5 viraram recurso</h2>
+      <h2>Os vinte e um limites das v0.1 a v0.5 — e as quatro melhorias da v0.9</h2>
       <p class="descr">
         Cada item abaixo era uma linha na lista "o que ele ainda não faz". Todos foram implementados e
         cobertos por teste — não é promessa de roadmap, é código rodando no console acima.
@@ -1261,6 +1315,11 @@ ORDER BY total DESC;</textarea>
         <div class="grade-limites revelar" style="margin-top:2px">
           <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b><code>DROP COLUMN</code> apaga os bytes na hora.</b> A tabela é regravada sem a coluna, as páginas velhas voltam pra free list e o arquivo é compactado — não fica esperando <code>VACUUM</code>.</div></div>
           <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Snapshot comprimido.</b> As páginas congeladas vão pra RAM em zlib: 300&nbsp;KB de arquivo viram 47&nbsp;KB de retrato.</div></div>
+          <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Hash join.</b> Igualdade entre colunas vira tabela hash: 1.000 × 1.000 caiu de 1.956 ms para 20 ms.</div></div>
+          <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Planejador por custo.</b> <code>ANALYZE</code> guarda min, max e distintos; faixa larga vira varredura em vez de índice.</div></div>
+          <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b><code>EXPLAIN ANALYZE</code>.</b> Executa o plano e devolve o tempo real em milissegundos, não só a estimativa.</div></div>
+          <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Checkpoint em lote.</b> O commit faz fsync só no WAL; o arquivo principal é sincronizado a cada 256 commits.</div></div>
+          <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Cache LRU de páginas.</b> 2.048 páginas (8 MB); cheio, sai a usada há mais tempo em vez de parar de cachear.</div></div>
           <div class="limite-card ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>Decode mais enxuto.</b> <code>struct.Struct</code> pré-compilado e laço sem função por valor: 2.000 linhas em ≈ 12&nbsp;ms.</div></div>
         </div>
       </div>
@@ -1911,6 +1970,8 @@ ORDER BY total DESC;</textarea>
       if (p < 1) requestAnimationFrame(passo);
     }
     requestAnimationFrame(passo);
+    // rede de seguranca: com aba em segundo plano o rAF pode nao rodar e o numero fica em zero
+    setTimeout(function(){ el.textContent = alvo + sufixo; }, 950);
   });
 
   var barras = document.querySelectorAll('.medidor i[data-largura]');
