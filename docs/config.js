@@ -1,6 +1,6 @@
-// Motor ao qual a pagina estatica tenta se conectar (o primeiro que responder vence).
+// Gerado por scripts/keepalive.sh: motor do demo (o primeiro que responder vence).
 window.TUBARAO_API_CANDIDATOS = [
   'http://localhost:8000',
-  'https://mental-scheme-surely-bands.trycloudflare.com'
+  'https://also-administered-clothes-dealt.trycloudflare.com'
 ];
-window.TUBARAO_API = 'https://mental-scheme-surely-bands.trycloudflare.com';
+window.TUBARAO_API = 'https://also-administered-clothes-dealt.trycloudflare.com';
